@@ -108,7 +108,10 @@ function runAgent(tool, repo, prompt, env, logFile) {
     const args =
       tool === 'claude'
         ? ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--max-budget-usd', BUDGET,
-           '--allowedTools', 'Bash(node:*)', 'Bash(git:*)', 'Bash(ls:*)', 'Bash(npx:*)', 'Bash(cat:*)', 'WebFetch', 'WebSearch']
+           // Kurulu skill dosyaları proje dışında: alt ajanların okuyabilmesi için skill dizinleri eklenir.
+           '--add-dir', path.join(env.HOME || homedir(), '.claude', 'skills'), '--add-dir', path.join(repo, '..', 'qc'),
+           '--allowedTools', 'Bash(node:*)', 'Bash(git:*)', 'Bash(ls:*)', 'Bash(npx:*)', 'Bash(cat:*)', 'Bash(mkdir:*)',
+           'Bash(python3 -m http.server:*)', 'Bash(google-chrome:*)', 'WebFetch', 'WebSearch']
         : ['exec', '--json', '-s', 'workspace-write', '-C', repo, prompt];
     const t0 = Date.now();
     const child = spawn(tool, args, { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -160,8 +163,20 @@ export function claudeSpawns(events) {
       }
     }
   }
-  // Background agents: completion arrives later as a notification mentioning the tool id or role.
+  // Claude Code stream-json: system task_started / task_notification events give exact lifecycle times.
   for (const s of spawns) {
+    const started = events.find(({ e }) => e?.type === 'system' && e.subtype === 'task_started' && e.tool_use_id === s.id);
+    if (!started) continue;
+    s.taskId = started.e.task_id;
+    const done = events.find(({ t, e }) => t >= started.t && e?.type === 'system' && e.subtype === 'task_notification' && (e.task_id === s.taskId || e.tool_use_id === s.id));
+    if (done) {
+      s.notifiedAt = done.t;
+      s.output = String(done.e.summary || done.e.result || s.output).slice(0, 200);
+    }
+  }
+  // Fallback: completion arrives later as a notification mentioning the tool id or role.
+  for (const s of spawns) {
+    if (s.notifiedAt) continue;
     for (const { t, e } of events) {
       const txt = JSON.stringify(e || '');
       if (t > (s.end ?? 0) && txt.includes('task-notification') && (txt.includes(s.id) || txt.includes(s.role))) {

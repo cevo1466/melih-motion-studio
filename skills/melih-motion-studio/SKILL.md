@@ -55,7 +55,7 @@ flowchart TD
 Ayrıntılar [references/project-memory.md](references/project-memory.md) dosyasında.
 
 - `.melih-motion-studio/` dizini varsa önce oku. Önceki kararlara ve reddedilen yaklaşımlara uy.
-- İlk `build`, `redesign` veya `narrow` uygulamasında dizini `scripts/memory.mjs init` ile oluştur.
+- İlk `build`, `redesign` veya `narrow` uygulamasında, kod yazmadan önce **altı dosyanın tamamını** oluştur: `node <bu-skill-dizini>/scripts/memory.mjs init --project <proje-kökü>`. Komut çalıştırılamıyorsa `templates/memory/` altındaki altı şablonu aynı adlarla `.melih-motion-studio/` dizinine kopyala. Yalnızca bir dosya yazmak yetmez.
 - `audit` isteğinde hafıza dahil hiçbir dosya yazma.
 
 ### 3. İncele ve brif yaz
@@ -105,4 +105,10 @@ Kullanıcı aksini istemedikçe tam iki gerçek alt ajanı **aynı mesajda** ba�
 
 - Neyin değiştiğini, hangi testlerin çalıştığını ve hangilerinin çalışmadığını yaz.
 - Ölçülmeyen bir değeri başarılı gösterme.
-- `design-decisions.md` dosyasını ve beğenilen/reddedilen yaklaşımları güncelle.
+- Hafızayı güncelle (`audit` hariç):
+  - `design-decisions.md`: seçilen konsept, gerekçe, elenen konseptler, beğenilen ve reddedilen yaklaşımlar.
+  - `design-system.md`: renk, tipografi, grid, spacing, radius, component token'ları.
+  - `motion-system.md`: süreler, easing, hareket ilkeleri.
+  - `brand-context.md`: marka karakteri, hedef kitle, ana mesaj.
+  - `references.md`: incelenen referanslar ve konsept kartları.
+  - `audit-report.md`: QC bulguları ve performans değerleri.

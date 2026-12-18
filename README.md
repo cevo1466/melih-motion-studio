@@ -154,7 +154,9 @@ Görev sırasında Playwright gerekirse projeye değil `~/.cache/melih-motion-st
 
 - **Codex alt ajanları** yalnızca açıkça istenince başlatır. Kalıcı kural bu isteği yazılı olarak sağlar. Yine de yerel talimatlarınız, izin modunuz veya ortam kısıtlarınız ajanların başlatılmasını engelleyebilir. Bu durumda ana ajan incelemeleri sırayla yapar ve bunu açıkça söyler.
 - Claude Code proje düzeyinde `AGENTS.md` dosyasını yalnızca `@AGENTS.md` ile içe aktarırsanız okur. Bu durumda kurucu bloğu yalnızca `AGENTS.md` dosyasına yazar, böylece bir istek için tek ajan çifti çalışır.
+- **İzinler:** Claude Code, proje dışındaki skill dosyalarını (`~/.claude/skills/...`) okumak, yerel sunucu açmak ya da Chrome'u başlatmak için onay isteyebilir. Kurucu izin ayarlarınızı değiştirmez. Onay verebilir ya da kendi `settings.json` dosyanızda `permissions.additionalDirectories` içine `~/.claude/skills` ekleyebilirsiniz. Onay verilmeyen adımları (ör. tarayıcı testi) ana ajan "yapılamadı" olarak raporlar.
 - `design-taste-frontend` yaklaşık 122 MB'dir ve her araç için ayrı kopyalanır.
+- `CODEX_HOME` değerini kurulumdan sonra değiştirirseniz Codex skill'leri (`~/.agents/skills`) önceki kurulum kaydıyla eşleşmeyebilir. Bu durumda `doctor` çakışmayı raporlar. Yeni `CODEX_HOME` ile önce `uninstall`, sonra `install` çalıştırın.
 
 ## Yerel deneme (yayınlamadan önce)
 
