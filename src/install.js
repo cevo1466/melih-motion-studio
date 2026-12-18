@@ -1,16 +1,16 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, readFile, rename, rm, writeFile, mkdir } from 'node:fs/promises';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { lstat, mkdtemp, readFile, rename, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { loadRoles, renderAgent } from './agents.js';
 import { fetchSkills } from './fetch.js';
 import { parseFrontmatter } from './frontmatter.js';
-import { atomicWriteFile, backupFile, cleanupStaleTemps, digestOfHashes, exists, hashTree, installDirAtomic, sha256 } from './fsutil.js';
+import { NotUtf8Error, atomicWriteFile, backupFile, cleanupStaleTemps, digestOfHashes, exists, hashTree, installDirAtomic, readUtf8Strict, sha256 } from './fsutil.js';
 import { JOURNAL_FILE, Transaction, recoverJournal } from './journal.js';
 import { acquireLocks } from './lock.js';
 import { MAIN_SKILL, PACKAGE_ROOT, loadManifest, selectSkills, validateManifest } from './manifest.js';
-import { analyzeRuleFile, detectEol, importsAgentsMd, insertBlock, removeBlockRange, removeInserted, renderBlock, replaceBlock } from './rules.js';
-import { emptyState, readState, writeState } from './state.js';
+import { analyzeRuleFile, detectEol, insertBlock, removeBlockRange, removeInserted, renderBlock, replaceBlock } from './rules.js';
+import { emptyState, readState, rebaseState, writeState } from './state.js';
 import { resolveTargets } from './targets.js';
 
 export function packageVersion(packageRoot = PACKAGE_ROOT) {
@@ -137,6 +137,7 @@ export async function runInstall(opts) {
   if (problems.length) throw new Error(`Manifest geçersiz:\n- ${problems.join('\n- ')}`);
   const specs = selectSkills(manifest, { withReact });
   const targets = resolveTargets({ scope, agents, cwd, env, home });
+  const peers = Object.fromEntries(resolveTargets({ scope, agents: ['claude', 'codex'], cwd, env, home }).map((x) => [x.tool, x]));
   const version = packageVersion(packageRoot);
   const template = await readFile(path.join(packageRoot, 'templates', 'default-workflow.md'), 'utf8');
   const pathsTemplate = await readFile(path.join(packageRoot, 'templates', 'installed-paths.md'), 'utf8');
@@ -144,7 +145,7 @@ export async function runInstall(opts) {
   const report = { ok: false, mode, scope, dryRun, version, targets: [], plannedOps: [], recovered: [] };
   const op = (s) => report.plannedOps.push(s);
 
-  const release = dryRun ? async () => {} : await acquireLocks(targets.map((t) => t.configRoot));
+  const release = dryRun ? async () => {} : await acquireLocks(targets.flatMap((t) => [t.configRoot, t.skillsDir]));
   const txs = [];
   try {
     if (!dryRun) {
@@ -157,11 +158,12 @@ export async function runInstall(opts) {
     // 1. Plan every target before touching anything.
     const plans = [];
     for (const t of targets) {
-      const state = await readState(t.stateFile);
+      const state = rebaseState(await readState(t.stateFile), t);
       const tr = newTargetReport(t);
       const deps = [];
       for (const spec of specs) deps.push({ spec, ...(await planDep(t, spec, state)) });
       plans.push({ t, state, tr, deps });
+      report.targets.push(tr);
     }
 
     // 2. Fetch only what has to be copied (nothing in dry-run).
@@ -178,11 +180,13 @@ export async function runInstall(opts) {
     }
 
     // 3. Apply per target inside a journaled transaction.
-    for (const { t, state: prevState, tr, deps } of plans) {
-      report.targets.push(tr);
+    // Codex first: Claude's rule may be covered by the AGENTS.md block Codex writes in this run.
+    const ordered = [...plans].sort((a, b) => (a.t.tool === b.t.tool ? 0 : a.t.tool === 'codex' ? -1 : 1));
+    for (const { t, state: prevState, tr, deps } of ordered) {
       const tx = dryRun ? null : new Transaction(journalPath(t));
       if (tx) txs.push(tx);
       const state = prevState ? structuredClone(prevState) : emptyState(t, version, withReact);
+      state.root = t.projectRoot;
       state.packageVersion = version;
       state.withReact = withReact;
       const allowedRoots = t.allowedRoots;
@@ -201,8 +205,7 @@ export async function runInstall(opts) {
               tx.movedAside(d.dest, aside);
               await rename(d.dest, aside);
             }
-            tx.created(d.dest);
-            await installDirAtomic(src, d.dest, { allowedRoots });
+            await createDirTx(tx, src, d.dest, allowedRoots);
             state.skills[spec.name] = { owner: 'mms', ref: spec.ref, dir: d.dest, digest: d.variant.contentSha256 };
           }
           tr.skills[d.action === 'install' ? 'installed' : 'upgraded'].push(spec.name);
@@ -224,8 +227,7 @@ export async function runInstall(opts) {
           if (!(await exists(d.pinned))) {
             op(`sabitlenmiş kopya ${d.pinned}`);
             if (!dryRun) {
-              tx.created(d.pinned);
-              await installDirAtomic(src, d.pinned, { allowedRoots });
+              await createDirTx(tx, src, d.pinned, allowedRoots);
             }
           }
           if (!dryRun) {
@@ -283,8 +285,7 @@ export async function runInstall(opts) {
               tx.movedAside(mainDest, aside);
               await rename(mainDest, aside);
             }
-            tx.created(mainDest);
-            await installDirAtomic(stagedMain, mainDest, { allowedRoots });
+            await createDirTx(tx, stagedMain, mainDest, allowedRoots);
           }
         }
         if (!dryRun && mainAction !== 'conflict') state.skills[MAIN_SKILL] = { owner: 'mms', ref: version, dir: mainDest, digest: newDigest };
@@ -298,9 +299,11 @@ export async function runInstall(opts) {
         const content = renderAgent(t.tool, role, roleCtx);
         const newSha = sha256(content);
         const rec = prevState?.agents?.[role.name];
-        const cur = await readTextOrEmpty(file);
+        const st = await lstat(file).catch(() => null);
+        const cur = st && st.isFile() ? await readFile(file, 'utf8') : null;
         let action;
-        if (cur === null) action = 'install';
+        if (!st) action = 'install';
+        else if (!st.isFile()) action = 'conflict';
         else if (rec && sha256(cur) === rec.sha) action = sha256(cur) === newSha ? 'unchanged' : 'upgrade';
         else action = 'conflict';
         if (action === 'conflict') {
@@ -313,7 +316,10 @@ export async function runInstall(opts) {
         if (action !== 'unchanged') {
           op(`${action === 'install' ? 'rol yaz' : 'rol güncelle'} ${file}`);
           if (!dryRun) {
-            if (action === 'install') tx.created(file);
+            if (action === 'install') {
+              if (await lstat(file).catch(() => null)) throw new Error(`${file} beklenmedik şekilde oluştu (eş zamanlı değişiklik); işlem geri alındı.`);
+              tx.created(file);
+            }
             else {
               // Our own unmodified generated file: keep the old copy only until commit.
               const aside = `${file}.mms-old-${process.pid}`;
@@ -345,7 +351,7 @@ export async function runInstall(opts) {
       if (missing.length) blocked = true;
 
       // Rule block
-      await applyRule({ t, tr, state, prevState, template, rules, blocked, dryRun, tx, op, targets });
+      await applyRule({ t, tr, state, prevState, template, rules, blocked, dryRun, tx, op, peers });
 
       if (!dryRun) {
         if (await exists(t.stateFile)) tx.fileReplaced(t.stateFile, await backupStateForTx(t.stateFile));
@@ -377,12 +383,94 @@ async function cleanupStateBackups() {
   stateBackups.clear();
 }
 
+async function createDirTx(tx, src, dest, allowedRoots) {
+  if (await exists(dest)) throw new Error(`${dest} beklenmedik şekilde oluştu (eş zamanlı değişiklik); işlem geri alındı.`);
+  tx.created(dest);
+  await installDirAtomic(src, dest, { allowedRoots });
+}
+
 async function copyForStage(src, dest) {
   const { cp } = await import('node:fs/promises');
   await cp(src, dest, { recursive: true, verbatimSymlinks: true });
 }
 
-async function applyRule({ t, tr, state, prevState, template, rules, blocked, dryRun, tx, op, targets }) {
+function realOrSelf(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+/** Files referenced by `@path` import lines, resolved relative to the importing file. */
+function importedFiles(file, text) {
+  const out = [];
+  for (const m of text.matchAll(/^\s*@(\S+\.md)\s*$/gm)) out.push(path.resolve(path.dirname(file), m[1]));
+  return out;
+}
+
+/**
+ * Is the rule already visible to tool t through a block that belongs to the other tool?
+ * Cases: Claude imports AGENTS.md (`@AGENTS.md`), or both tools' instruction files are the same
+ * real file (e.g. CLAUDE.md → AGENTS.md symlink). Coverage requires the other tool's block to be
+ * the single, current managed block in that file and its main SKILL.md to exist.
+ */
+export async function findCoverage(t, peers, template, ownText) {
+  const other = peers[t.tool === 'claude' ? 'codex' : 'claude'];
+  if (!other) return null;
+  const candidates = [];
+  if (realOrSelf(t.ruleFile) === realOrSelf(other.ruleFile)) candidates.push(other.ruleFile);
+  if (t.tool === 'claude' && ownText) {
+    for (const f of importedFiles(t.ruleFile, ownText)) if (realOrSelf(f) === realOrSelf(other.ruleFile)) candidates.push(f);
+  }
+  const otherSkill = path.isAbsolute(other.skillMdPath) ? other.skillMdPath : path.join(other.projectRoot, other.skillMdPath);
+  if (!existsSync(otherSkill)) return null;
+  for (const f of candidates) {
+    let text;
+    try {
+      text = await readUtf8Strict(f);
+    } catch {
+      continue;
+    }
+    if (!text) continue;
+    const block = renderBlock(template, other.skillMdPath, detectEol(text));
+    if (analyzeRuleFile(text, block, null).status === 'current') return f;
+  }
+  return null;
+}
+
+async function removeOwnOldBlock({ t, tr, prevRule, dryRun, tx, op, reasonPrefix }) {
+  let old;
+  try {
+    old = await readUtf8Strict(prevRule.file);
+  } catch (err) {
+    if (err instanceof NotUtf8Error) {
+      tr.warnings.push(err.message);
+      return;
+    }
+    throw err;
+  }
+  if (old === null) return;
+  const a = analyzeRuleFile(old, null, prevRule.blockSha);
+  if (a.status !== 'outdated') {
+    if (a.status !== 'absent') tr.warnings.push(`Eski kural bloğu değiştirilmiş (${prevRule.file}); dokunulmadı.`);
+    return;
+  }
+  const next = removeInserted(old, prevRule.inserted) ?? removeBlockRange(old, a.start, a.end);
+  op(`${reasonPrefix}: eski bloğu kaldır ${prevRule.file}`);
+  tr.moved = prevRule.file;
+  if (dryRun) return;
+  if (next === '' && prevRule.createdFile) {
+    const aside = `${prevRule.file}.mms-old-${process.pid}`;
+    tx.movedAside(prevRule.file, aside);
+    await rename(prevRule.file, aside);
+    return;
+  }
+  tx.fileReplaced(prevRule.file, await backupFile(prevRule.file));
+  await atomicWriteFile(prevRule.file, next, { allowedRoots: t.allowedRoots });
+}
+
+async function applyRule({ t, tr, state, prevState, template, rules, blocked, dryRun, tx, op, peers }) {
   if (!rules) {
     tr.rule = { status: 'skipped', action: 'skipped-no-rules' };
     return;
@@ -391,61 +479,61 @@ async function applyRule({ t, tr, state, prevState, template, rules, blocked, dr
     tr.rule = { status: 'blocked', action: 'blocked', reason: 'Ana skill, bağımlılıklar veya roller doğrulanamadı; kural etkinleştirilmedi.' };
     return;
   }
-  // Claude project file that imports AGENTS.md already sees Codex's block.
-  if (t.tool === 'claude' && t.scope === 'project' && targets.some((x) => x.tool === 'codex')) {
-    const cur = await readTextOrEmpty(t.ruleFile);
-    if (cur && importsAgentsMd(cur)) {
-      tr.rule = { status: 'covered', action: 'none', reason: `${path.basename(t.ruleFile)} @AGENTS.md içe aktarıyor; blok yalnızca AGENTS.md'de tutuluyor.` };
-      return;
-    }
+  let cur;
+  try {
+    cur = await readUtf8Strict(t.ruleFile);
+  } catch (err) {
+    if (!(err instanceof NotUtf8Error)) throw err;
+    tr.rule = { status: 'not-utf8', action: 'blocked', reason: err.message };
+    return;
   }
-  const prevRule = prevState?.rule;
+  const prevRule = prevState?.rule && !prevState.rule.covered ? prevState.rule : null;
+
+  // The other tool's block may already be visible to this tool (import or shared file).
+  const coveredBy = await findCoverage(t, peers, template, cur);
+  if (coveredBy) {
+    if (prevRule && realOrSelf(prevRule.file) !== realOrSelf(coveredBy)) await removeOwnOldBlock({ t, tr, prevRule, dryRun, tx, op, reasonPrefix: 'kapsandı' });
+    tr.rule = { status: 'covered', action: 'none', file: coveredBy, reason: `Kural ${coveredBy} üzerinden zaten görünüyor; ikinci blok yazılmadı.` };
+    if (!dryRun) state.rule = { covered: true, file: coveredBy };
+    return;
+  }
+
   // Active file changed (e.g. a non-empty AGENTS.override.md appeared): remove our untouched old block.
+  let moved = null;
   if (prevRule && path.resolve(prevRule.file) !== path.resolve(t.ruleFile)) {
-    const old = await readTextOrEmpty(prevRule.file);
-    if (old !== null) {
-      const a = analyzeRuleFile(old, null, prevRule.blockSha);
-      if (a.status === 'outdated') {
-        const next = removeInserted(old, prevRule.inserted) ?? removeBlockRange(old, a.start, a.end);
-        op(`kuralı taşı: ${prevRule.file} → ${t.ruleFile}`);
-        if (!dryRun) {
-          tx.fileReplaced(prevRule.file, await backupFile(prevRule.file));
-          await atomicWriteFile(prevRule.file, next, { allowedRoots: t.allowedRoots });
-        }
-        tr.rule.moved = prevRule.file;
-      } else if (a.status !== 'absent') {
-        tr.warnings.push(`Eski kural dosyasındaki blok değiştirilmiş (${prevRule.file}); dokunulmadı.`);
-      }
-    }
+    await removeOwnOldBlock({ t, tr, prevRule, dryRun, tx, op, reasonPrefix: 'kuralı taşı' });
+    moved = tr.moved ?? null;
   }
-  const cur = (await readTextOrEmpty(t.ruleFile)) ?? '';
-  const eol = cur ? detectEol(cur) : '\n';
+  const text = cur ?? '';
+  const eol = text ? detectEol(text) : '\n';
   const block = renderBlock(template, t.skillMdPath, eol);
-  const recordedSha = prevRule && path.resolve(prevRule.file) === path.resolve(t.ruleFile) ? prevRule.blockSha : null;
-  const a = analyzeRuleFile(cur, block, recordedSha);
+  const sameFile = prevRule && path.resolve(prevRule.file) === path.resolve(t.ruleFile);
+  const recordedSha = sameFile ? prevRule.blockSha : null;
+  const a = analyzeRuleFile(text, block, recordedSha);
   let next = null;
-  let inserted = prevRule?.inserted ?? null;
+  let inserted = sameFile ? prevRule.inserted : null;
   if (a.status === 'absent') {
-    ({ text: next, inserted } = insertBlock(cur, block, eol));
-    tr.rule = { status: 'absent', action: tr.rule.moved ? 'moved' : 'inserted' };
+    ({ text: next, inserted } = insertBlock(text, block, eol));
+    tr.rule = { status: 'absent', action: moved ? 'moved' : 'inserted' };
   } else if (a.status === 'current') {
     tr.rule = { status: 'current', action: 'none' };
-    if (!inserted || !cur.includes(inserted)) inserted = block;
+    if (!inserted || !text.includes(inserted)) inserted = block;
   } else if (a.status === 'outdated') {
-    next = replaceBlock(cur, a.start, a.end, block);
-    inserted = inserted && cur.includes(inserted) ? inserted.replace(a.block, block) : block;
+    next = replaceBlock(text, a.start, a.end, block);
+    inserted = inserted && text.includes(inserted) ? inserted.replace(a.block, () => block) : block;
     tr.rule = { status: 'outdated', action: 'replaced' };
   } else {
-    const why = { modified: 'blok elle değiştirilmiş', duplicate: 'birden fazla işaretçi çifti var', malformed: 'işaretçiler eksik veya bozuk' }[a.status];
+    const why = { modified: 'blok elle değiştirilmiş ya da başka bir kurulumdan', duplicate: 'birden fazla işaretçi çifti var', malformed: 'işaretçiler eksik veya bozuk' }[a.status];
     tr.rule = { status: a.status, action: 'blocked', reason: `${t.ruleFile}: ${why}; üzerine yazılmadı.` };
     return;
   }
+  if (moved) tr.rule.moved = moved;
   tr.rule.file = t.ruleFile;
-  const createdFile = prevRule && path.resolve(prevRule.file) === path.resolve(t.ruleFile) ? !!prevRule.createdFile : !(await exists(t.ruleFile));
+  const createdFile = sameFile ? !!prevRule.createdFile : cur === null;
   if (next !== null) {
     op(`kural ${tr.rule.action}: ${t.ruleFile}`);
     if (!dryRun) {
-      if (await exists(t.ruleFile)) {
+      if (cur !== null) {
         const b = await backupFile(t.ruleFile);
         tr.backups.push(b);
         tx.fileReplaced(t.ruleFile, b);

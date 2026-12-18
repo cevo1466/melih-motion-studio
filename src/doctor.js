@@ -2,11 +2,12 @@ import { readFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { loadRoles, renderAgent } from './agents.js';
 import { parseFrontmatter } from './frontmatter.js';
-import { digestOfHashes, exists, hashTree, sha256 } from './fsutil.js';
+import { digestOfHashes, exists, hashTree, readUtf8Strict, sha256 } from './fsutil.js';
 import { MAIN_SKILL, PACKAGE_ROOT, loadManifest, selectSkills } from './manifest.js';
 import { analyzeRuleFile, detectEol, renderBlock } from './rules.js';
-import { readState } from './state.js';
+import { readState, rebaseState } from './state.js';
 import { resolveTargets } from './targets.js';
+import { findCoverage } from './install.js';
 
 async function nameOf(dir) {
   try {
@@ -24,17 +25,26 @@ export async function runDoctor({ scope = 'global', agents = ['claude', 'codex']
   const roles = await loadRoles(path.join(packageRoot, 'roles'));
   const report = { ok: true, scope, targets: [] };
   for (const t of targets) {
-    const state = await readState(t.stateFile);
+    const state = rebaseState(await readState(t.stateFile), t);
     const specs = selectSkills(manifest, { withReact: !!state?.withReact });
     const tr = { tool: t.tool, configRoot: t.configRoot, ruleFile: t.ruleFile, installed: !!state, rule: null, main: null, skills: [], agents: [], problems: [] };
     report.targets.push(tr);
     // Rule
-    const text = await readFile(t.ruleFile, 'utf8').catch(() => null);
+    let text = null;
+    try {
+      text = await readUtf8Strict(t.ruleFile);
+    } catch {
+      tr.rule = 'not-utf8';
+    }
     const expected = renderBlock(template, t.skillMdPath, text ? detectEol(text) : '\n');
-    const recSha = state?.rule && path.resolve(state.rule.file) === path.resolve(t.ruleFile) ? state.rule.blockSha : null;
-    tr.rule = text === null ? 'missing-file' : analyzeRuleFile(text, expected, recSha).status;
-    if (state?.rule && path.resolve(state.rule.file) !== path.resolve(t.ruleFile)) tr.problems.push(`Etkin kural dosyası değişti: blok ${state.rule.file} içinde, etkin dosya ${t.ruleFile}. "update" çalıştırın.`);
-    if (tr.rule !== 'current') tr.problems.push(`Kural bloğu: ${tr.rule}`);
+    const recSha = state?.rule && !state.rule.covered && path.resolve(state.rule.file) === path.resolve(t.ruleFile) ? state.rule.blockSha : null;
+    if (!tr.rule) tr.rule = text === null ? 'missing-file' : analyzeRuleFile(text, expected, recSha).status;
+    if (state?.rule?.covered) {
+      const peers = Object.fromEntries(resolveTargets({ scope, agents: ['claude', 'codex'], cwd, env, home }).map((x) => [x.tool, x]));
+      if (await findCoverage(t, peers, template, text)) tr.rule = 'covered';
+    }
+    if (state?.rule && !state.rule.covered && path.resolve(state.rule.file) !== path.resolve(t.ruleFile)) tr.problems.push(`Etkin kural dosyası değişti: blok ${state.rule.file} içinde, etkin dosya ${t.ruleFile}. "update" çalıştırın.`);
+    if (tr.rule !== 'current' && tr.rule !== 'covered') tr.problems.push(`Kural bloğu: ${tr.rule}`);
     // Main skill
     const mainDir = path.join(t.skillsDir, MAIN_SKILL);
     const mainRec = state?.skills?.[MAIN_SKILL];
@@ -78,7 +88,7 @@ export function formatDoctor(r) {
   for (const t of r.targets) {
     L.push(`\n[${t.tool === 'claude' ? 'Claude Code' : 'Codex'}] ${t.installed ? '' : '(kurulum kaydı yok) '}`);
     L.push(`  Etkin kural dosyası : ${t.ruleFile}`);
-    L.push(`  Kural bloğu         : ${t.rule}${t.rule === 'current' ? ' (tekil ve güncel)' : ''}`);
+    L.push(`  Kural bloğu         : ${t.rule}${t.rule === 'current' ? ' (tekil ve güncel)' : t.rule === 'covered' ? ' (diğer aracın bloğu bu araca da görünüyor)' : ''}`);
     L.push(`  Ana skill           : ${t.main}`);
     for (const s of t.skills) L.push(`  Skill ${s.name.padEnd(30)}: ${s.status}`);
     for (const a of t.agents) L.push(`  Rol ${a.name.padEnd(32)}: ${a.status} (${a.file})`);

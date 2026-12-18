@@ -1,8 +1,45 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import * as path from 'node:path';
 import { MAIN_SKILL } from './manifest.js';
 
 export const STATE_FILE = 'melih-motion-studio.state.json';
+
+export class ProjectRootError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'ProjectRootError';
+  }
+}
+
+function real(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+/** Nearest ancestor (inclusive) containing .git, or null. */
+export function findGitRoot(cwd) {
+  let cur = path.resolve(cwd);
+  for (;;) {
+    if (existsSync(path.join(cur, '.git'))) return cur;
+    const parent = path.dirname(cur);
+    if (parent === cur) return null;
+    cur = parent;
+  }
+}
+
+/**
+ * Project root for --project. Refuses when no git repository is found or when the root is the
+ * home directory (that would collide with the global install).
+ */
+export function resolveProjectRoot(cwd, home) {
+  const root = findGitRoot(cwd);
+  if (!root) throw new ProjectRootError(`--project için git deposu bulunamadı (${cwd}). Proje kökünde "git init" çalıştırın ya da --global kullanın.`);
+  if (real(root) === real(home)) throw new ProjectRootError(`Proje kökü ana dizininizle aynı (${root}); bu, global kurulumla çakışır. Proje klasörünün içinden çalıştırın ya da --global kullanın.`);
+  return root;
+}
 
 /** Nearest ancestor (inclusive) containing .git; falls back to cwd. */
 export function findProjectRoot(cwd) {
@@ -51,7 +88,7 @@ export function claudeProjectRuleFile(root) {
  */
 export function resolveTargets({ scope, agents, cwd, env, home }) {
   const out = [];
-  const projectRoot = scope === 'project' ? findProjectRoot(cwd) : null;
+  const projectRoot = scope === 'project' ? resolveProjectRoot(cwd, home) : null;
   for (const tool of ['claude', 'codex']) {
     if (!agents.includes(tool)) continue;
     let t;
@@ -102,6 +139,10 @@ export function resolveTargets({ scope, agents, cwd, env, home }) {
         };
       }
       t.allowedRoots = [projectRoot];
+    }
+    if (scope === 'project') {
+      const globalRoot = tool === 'claude' ? env.CLAUDE_CONFIG_DIR || path.join(home, '.claude') : env.CODEX_HOME || path.join(home, '.codex');
+      if (real(t.configRoot) === real(globalRoot)) throw new ProjectRootError(`Proje yapılandırma dizini global dizinle aynı (${t.configRoot}); --project reddedildi.`);
     }
     t.tool = tool;
     t.scope = scope;

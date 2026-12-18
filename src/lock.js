@@ -1,5 +1,6 @@
-import { open, readFile, unlink, mkdir } from 'node:fs/promises';
+import { link, readFile, unlink, mkdir, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
+import { randomBytes } from 'node:crypto';
 
 export const LOCK_FILE = 'melih-motion-studio.lock';
 
@@ -21,43 +22,56 @@ function alive(pid) {
   }
 }
 
-/** Acquire an exclusive lock file in dir. Returns an async release(). */
-export async function acquireLock(dir, { staleMs = 10 * 60 * 1000 } = {}) {
+async function readInfo(file) {
+  try {
+    return JSON.parse(await readFile(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Acquire an exclusive lock file in dir. The lock content is written to a temp file first and
+ * hard-linked into place, so another process never sees an empty lock. A lock is only taken over
+ * when its owner process is dead. Returns an async release() that only removes our own lock.
+ */
+export async function acquireLock(dir) {
   await mkdir(dir, { recursive: true });
   const file = path.join(dir, LOCK_FILE);
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const fh = await open(file, 'wx', 0o644);
-      await fh.writeFile(JSON.stringify({ pid: process.pid, startedAt: Date.now() }));
-      await fh.close();
-      let released = false;
-      return async () => {
-        if (released) return;
-        released = true;
-        await unlink(file).catch(() => {});
-      };
-    } catch (err) {
-      if (err.code !== 'EEXIST') throw err;
-      let info = null;
+  const token = `${process.pid}-${randomBytes(6).toString('hex')}`;
+  const tmp = path.join(dir, `.${LOCK_FILE}.${token}`);
+  await writeFile(tmp, JSON.stringify({ pid: process.pid, token, startedAt: Date.now() }));
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        info = JSON.parse(await readFile(file, 'utf8'));
-      } catch {}
-      const stale = !info || !alive(info.pid) || Date.now() - (info.startedAt || 0) > staleMs;
-      if (stale && attempt === 0) {
-        await unlink(file).catch(() => {});
-        continue;
+        await link(tmp, file);
+        return async () => {
+          const info = await readInfo(file);
+          if (info?.token === token) await unlink(file).catch(() => {});
+        };
+      } catch (err) {
+        if (err.code !== 'EEXIST') throw err;
+        const info = await readInfo(file);
+        if (info && !alive(info.pid) && attempt === 0) {
+          // Owner is dead: remove only if it is still the same stale lock.
+          const again = await readInfo(file);
+          if (again?.token === info.token) await unlink(file).catch(() => {});
+          continue;
+        }
+        throw new LockedError(file, info);
       }
-      throw new LockedError(file, info);
     }
+    throw new LockedError(file, await readInfo(file));
+  } finally {
+    await unlink(tmp).catch(() => {});
   }
-  throw new LockedError(file, null);
 }
 
 /** Acquire several locks in a stable order; release all on failure. */
-export async function acquireLocks(dirs, opts) {
+export async function acquireLocks(dirs) {
   const releases = [];
   try {
-    for (const d of [...new Set(dirs)].sort()) releases.push(await acquireLock(d, opts));
+    for (const d of [...new Set(dirs.map((x) => path.resolve(x)))].sort()) releases.push(await acquireLock(d));
   } catch (err) {
     for (const r of releases.reverse()) await r();
     throw err;

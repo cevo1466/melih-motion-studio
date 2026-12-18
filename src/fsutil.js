@@ -156,6 +156,7 @@ export async function installDirAtomic(srcDir, destDir, { allowedRoots } = {}) {
   const dest = path.resolve(destDir);
   if (await exists(dest)) throw new Error(`Hedef zaten var: ${dest}`);
   const parent = path.dirname(dest);
+  await assertAllowed(parent, allowedRoots);
   await fs.mkdir(parent, { recursive: true });
   await assertAllowed(parent, allowedRoots);
   const tmp = path.join(parent, tmpName(path.basename(dest)));
@@ -221,4 +222,27 @@ export async function treeDigest(dir) {
 
 export async function readText(p) {
   return fs.readFile(p, 'utf8');
+}
+
+export class NotUtf8Error extends Error {
+  constructor(p) {
+    super(`${p} geçerli UTF-8 değil; bayt bozulmasını önlemek için dosyaya dokunulmadı.`);
+    this.name = 'NotUtf8Error';
+  }
+}
+
+/** Read a text file strictly as UTF-8. Returns null when missing; throws NotUtf8Error on invalid bytes. */
+export async function readUtf8Strict(p) {
+  let buf;
+  try {
+    buf = await fs.readFile(p);
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buf);
+  } catch {
+    throw new NotUtf8Error(p);
+  }
 }

@@ -1,10 +1,10 @@
 import { readdir, readFile, rename, rmdir } from 'node:fs/promises';
 import * as path from 'node:path';
-import { atomicWriteFile, backupFile, digestOfHashes, exists, hashTree, sha256 } from './fsutil.js';
+import { NotUtf8Error, assertAllowed, atomicWriteFile, backupFile, digestOfHashes, exists, hashTree, readUtf8Strict, sha256 } from './fsutil.js';
 import { Transaction, recoverJournal } from './journal.js';
 import { acquireLocks } from './lock.js';
 import { analyzeRuleFile, removeBlockRange, removeInserted } from './rules.js';
-import { readState } from './state.js';
+import { readState, rebaseState } from './state.js';
 import { resolveTargets } from './targets.js';
 import { journalPath } from './install.js';
 
@@ -15,14 +15,14 @@ import { journalPath } from './install.js';
 export async function runUninstall({ scope = 'global', agents = ['claude', 'codex'], cwd = process.cwd(), env = process.env, home, dryRun = false }) {
   const targets = resolveTargets({ scope, agents, cwd, env, home });
   const report = { ok: true, dryRun, targets: [], plannedOps: [] };
-  const release = dryRun ? async () => {} : await acquireLocks(targets.map((t) => t.configRoot));
+  const release = dryRun ? async () => {} : await acquireLocks(targets.flatMap((t) => [t.configRoot, t.skillsDir]));
   const txs = [];
   try {
     for (const t of targets) {
       const tr = { tool: t.tool, removed: [], kept: [], rule: { action: 'none' }, notInstalled: false };
       report.targets.push(tr);
       if (!dryRun) await recoverJournal(journalPath(t));
-      const state = await readState(t.stateFile);
+      const state = rebaseState(await readState(t.stateFile), t);
       if (!state) {
         tr.notInstalled = true;
         continue;
@@ -30,6 +30,13 @@ export async function runUninstall({ scope = 'global', agents = ['claude', 'code
       const tx = dryRun ? null : new Transaction(journalPath(t));
       if (tx) txs.push(tx);
       const trash = async (p) => {
+        try {
+          await assertAllowed(p, t.allowedRoots);
+        } catch {
+          tr.kept.push(`${p} (izinli dizinlerin dışında; dokunulmadı)`);
+          report.ok = false;
+          return;
+        }
         report.plannedOps.push(`sil ${p}`);
         tr.removed.push(p);
         if (dryRun) return;
@@ -39,8 +46,15 @@ export async function runUninstall({ scope = 'global', agents = ['claude', 'code
       };
 
       // Rule block
-      if (state.rule) {
-        const text = await readFile(state.rule.file, 'utf8').catch(() => null);
+      if (state.rule && !state.rule.covered) {
+        let text = null;
+        try {
+          text = await readUtf8Strict(state.rule.file);
+        } catch (err) {
+          if (!(err instanceof NotUtf8Error)) throw err;
+          tr.kept.push(`${state.rule.file} (${err.message})`);
+          report.ok = false;
+        }
         if (text !== null) {
           const a = analyzeRuleFile(text, null, state.rule.blockSha);
           if (a.status === 'outdated') {
