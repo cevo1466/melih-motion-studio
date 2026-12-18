@@ -1,30 +1,56 @@
 # Test sonuçları (2026-12-18)
 
 ## Otomatik testler
-- `npm test`: 122/122 geçti. Gerçek tarayıcı testi sistem Chrome'u ile çalıştı.
-- `scripts/pack-test.mjs`: geçti. Tarball'dan, başka bir cwd ve geçici HOME ile kuruldu: claude 15/2, codex 15/2. Kural dosyalarında npx önbelleğine bağlantı yok.
-- `scripts/smoke-network.mjs`: geçti. Gerçek GitHub ve sabit SHA'larla 15/2, `--with-react` ile 16/2. İkinci kurulumda değişiklik olmadı, uninstall sonrası HOME temiz.
-- `npx git+file://…#main install`: geçti. Bu, `github:` biçimiyle aynı mekanizma. Uzak `github:` komutu yayın öncesinde test edilmedi.
+- `npm test` (sistem Chrome'u + Playwright ile): **129/129 geçti** (`test/e2e-agents.test.js` içindeki 7 yeni değerlendirme testi ve gerçek tarayıcı faz çekimi testi dahil).
+- `npm run test:pack` (`scripts/pack-test.mjs`): **geçti**. Tarball'dan, başka bir cwd ve geçici HOME ile kuruldu: `claude 15/2`, `codex 15/2`. Kural dosyalarında npx önbelleğine bağlantı yok.
+- `npm run test:network` (`scripts/smoke-network.mjs`): **geçti**. Gerçek GitHub kaynakları ve sabit SHA'larla `15/2`, `--with-react` ile `16/2`. İkinci kurulumda değişiklik olmadı, kaldırma sonrası geçici HOME temiz.
 
 ## Gerçek ajan testi (`--paid`, global kurulum, geçici HOME, iki örnek proje)
 
-### Claude Code 2.1.352, 1. tur
+`scripts/e2e-agents.mjs` betiği sıkılaştırıldı: Claude'da yalnızca tamamlanan görev bildirimleri geçerli sayılıyor, kullanım sınırı/erken sonlanma mesajları başarılı oturum olarak kabul edilmiyor, Codex'te ise alt oturum kayıtları (`parent_thread_id`, `agent_role`, `task_started`/`task_complete` ve zaman örtüşmesi) üzerinden doğrulama yapılıyor. Ayrıca yalnızca `.melih-motion-studio/` oluşması site değişikliği sayılmıyor.
+
+### Codex CLI 0.177.4 (geçici npm kurulumu) — 8/8 GEÇTİ
 | Senaryo | Sonuç | Not |
 | --- | --- | --- |
-| A1 Ana sayfamı yenile | Hafıza kontrolünden kaldı | İki ajan aynı mesajda başlatıldı ve zaman aralıkları örtüştü: design 35→71 s, motion 43→75 s. Kod, iki ajan bittikten sonra yazıldı. İkinci değerlendirme SendMessage ile aynı iki ajana yaptırıldı. Hafızada 6 yerine 1 dosya vardı. |
-| A2 Sadece tasarımı değerlendir | GEÇTİ | 2 ajan başladı, dosya değişmedi, hafıza oluşturulmadı. |
-| A3 Mobil menü taşması | GEÇTİ | Hero bölümü değişmedi. |
-| A4 SMTP | GEÇTİ | 0 ajan. |
-| A5 Animasyon ekleme | GEÇTİ | Yeni hareket eklenmedi. |
-| A6 Tek ajanla çalış | GEÇTİ | 0 ajan. |
-| B1 Ana sayfamı yenile (2. proje) | Hafıza kontrolünden kaldı | 2 paralel ajan, dosyalar değişti, hafıza oluşturulmadı. |
-| B4 SMTP (2. proje) | GEÇTİ | 0 ajan. |
+| A1 Ana sayfamı yenile | GEÇTİ | İki ajan paralel çalıştı (`design-director` 0→30,8 s, `motion-director` 4,4→21,6 s), site değişti (`index.html`, `styles.css`, `menu.js`), 6/6 hafıza dosyası oluştu. |
+| A2 Sadece tasarımı değerlendir | GEÇTİ | İki ajan tamamlandı, dosya değişmedi, hafıza oluşmadı. |
+| A3 Mobil menü taşması | GEÇTİ | İki ajan tamamlandı, `menu.js` ve `styles.css` güncellendi, hero bölümü değişmedi. |
+| A4 SMTP | GEÇTİ | 0 ajan, yalnızca `config/smtp.json` (`port: 465`) düzeltildi. |
+| A5 Animasyon ekleme | GEÇTİ | İki ajan tamamlandı, site değişti, yeni hareket eklenmedi. |
+| A6 Tek ajanla çalış | GEÇTİ | 0 ajan, site değişti. |
+| B1 Ana sayfamı yenile (2. proje) | GEÇTİ | İki ajan paralel çalıştı (`design-director` 0→28,7 s, `motion-director` 5,8→31,0 s), site değişti, 6/6 hafıza dosyası oluştu. |
+| B4 SMTP (2. proje) | GEÇTİ | 0 ajan, yalnızca `config/smtp.json` (`port: 465`) düzeltildi. |
 
-Hafıza adımı SKILL.md'de zorunlu hale getirildi. 2. turda (A1, B1) altı hafıza dosyası da oluştu ve iki ajan aynı mesajda başladı. **Ancak** bu turda motion-director kullanıcının 5 saatlik kullanım sınırına takılıp erken sonlandı ("You've hit your 5-hour limit"). Script bu iki senaryoyu GEÇTİ olarak işaretledi, ama bu sonuç geçerli sayılmamalı. A1 ve B1'in 2. turu, sınır sıfırlandıktan sonra yeniden çalıştırılmalı.
+- **Not (A3 izole yeniden çalıştırma — kota engeli):** A3 için örnek projedeki ilgisiz 3 sütunlu kart taşmasını ayırmak üzere `scripts/e2e-agents.mjs` güncellendi; bu senaryonun tekil yeniden çalıştırması (`e2e-final-menu`) iki direktörü başarıyla tamamladıktan sonra Codex kullanım sınırına takıldı (sıfırlanma: İstanbul saatiyle 16.12). Bu bir ürün hatası değil, abonelik kota engelidir.
 
-Test ortamında Chrome ve yerel sunucu onay gerektirdi. 1. turda ajanlar tarayıcı testini "yapılamadı" olarak raporladı.
+### Codex CLI 0.166.0 (önceki yerel kurulum — ortam engeli)
+- Kural tetiklendi (`Melih Motion Studio akışı`), A2'de dosya değişmedi, A4'te 0 ajan başlatıldı.
+- **Ortam engeli:** Bu kurulumda `codex-code-mode-host` yardımcı ikili dosyası eksik olduğu için `spawn_agent` ve dosya araçları çalışmadı. `0.177.4` sürümünde bu eksiklik yok ve 8/8 senaryo geçti.
 
-### Codex CLI 0.166.0
-- Kural tetiklendi: skill adı geçmeden "Melih Motion Studio akışı" kullanıldı.
-- A2'de dosya değişmedi, A4'te 0 ajan başlatıldı.
-- **Başarısız:** Alt ajan başlatma olayı (`spawn_agent`) gözlenmedi ve dosya araçları çalışmadı. Neden: bu makinede `codex-code-mode-host` ikilisi eksik. Gerçek HOME'da da aynı hata alınıyor; mevcut en yeni sürüm 0.177.4. Codex'in "iki ajanı başlattım" demesi günlüklerle desteklenmiyor.
+### Claude Code 2.1.352
+| Senaryo | Sonuç | Not |
+| --- | --- | --- |
+| A2 Sadece tasarımı değerlendir | GEÇTİ | 2 ajan tamamlandı, dosya değişmedi, hafıza oluşturulmadı. |
+| A3 Mobil menü taşması | GEÇTİ | 2 ajan tamamlandı, site değişti, hero bölümü değişmedi. |
+| A4 SMTP | GEÇTİ | 0 ajan, yalnızca `config/smtp.json` (`port: 465`) düzeltildi. |
+| A5 Animasyon ekleme | GEÇTİ | Site değişti, yeni hareket eklenmedi. |
+| A6 Tek ajanla çalış | GEÇTİ | 0 ajan, site değişti. |
+| B4 SMTP (2. proje) | GEÇTİ | 0 ajan, yalnızca `config/smtp.json` (`port: 465`) düzeltildi. |
+| A1 Ana sayfamı yenile | 1. turda hafıza eksik; 2. ve 3. denemeler **kota engeli** | 1. turda iki ajan paralel çalıştı (`design` 35,3→71,0 s, `motion` 42,6→75,0 s), site değişti; hafızada 6 yerine 1 dosya oluştu. |
+| B1 Ana sayfamı yenile (2. proje) | 1. turda hafıza eksik; 2. ve 3. denemeler **kota engeli** | 1. turda iki ajan paralel çalıştı (`design` 18,9→47,2 s, `motion` 22,9→50,9 s), site değişti; hafıza oluşmadı. |
+
+- **Ürün hatası vs. kota engeli ayrımı:** 1. turdaki hafıza eksikliği üzerine `SKILL.md`'de 6 hafıza dosyası zorunlu hale getirildi. 2. turda iki ajan paralel başlatıldı ve 6/6 hafıza dosyası oluştu; ancak `motion-director` 5 saatlik Claude Pro kullanım sınırına takılıp erken sonlandı (`You've hit your 5-hour limit`) ve site dosyaları yazılamadı. 3. doğrulama denemesinde ise iki istek de doğrudan kota reddi (`rate_limit_info.status = rejected`) aldı. Düzeltilen değerlendirme betiği bu iki kota denemesini artık **KALDI** olarak işaretliyor. Claude Pro A1/B1 yeniden testi, kota İstanbul saatiyle 16.10'da yenilendikten sonra tekrarlanmalıdır.
+
+## Üretilen sitelerin gerçek Chrome doğrulaması
+
+Sistem Chrome'u ile `skills/melih-motion-studio/scripts/capture.mjs` üzerinden 6 genişlikte (`360, 390, 768, 1024, 1440, 1920 px`) ve 5 animasyon fazında kontrol edildi:
+
+| Çıktı | Görüntü | Yatay taşma | Sayfa hatası | Not |
+| --- | --- | --- | --- | --- |
+| Claude 1. tur — A1 (Tarifçi) | 54 | Yok | 0 | Tüm genişliklerde temiz. |
+| Claude 1. tur — B1 (Atlas Lojistik) | 54 | Yok | 0 | Tüm genişliklerde temiz. |
+| Codex 0.177.4 — A1 (Tarifçi) | 54 | Yok | 0 | Tüm genişliklerde temiz. |
+| Codex 0.177.4 — B1 (Atlas Lojistik) | 54 | Yok | 0 | Tüm genişliklerde temiz. |
+| Codex 0.177.4 — A5 (Tarifçi, animasyonsuz) | 54 | Yok | 0 | Tüm genişliklerde temiz. |
+| Codex 0.177.4 — A3 (Tarifçi, mobil menü) | 54 | Yalnızca ilgisiz `.features` kartları (360, 390 px) | 0 | Menü 360 ve 390 px'te `aria-expanded` ile açılıp kapanıyor; başlık (`headerRight ≤ viewport`) ve tüm menü bağlantıları ekrana sığıyor. |
+| Codex 0.177.4 — A6 (Tarifçi, yalnız hero) | 54 | 360, 390, 768 px (kapsam dışı eski menü/kartlar) | 0 | İstek yalnızca hero bölümünü kapsadığı için eski menü ve kartlara dokunulmadı. |

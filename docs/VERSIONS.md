@@ -10,7 +10,7 @@ Doğrulama tarihi: **2026-12-18**.
 | npm | 11.19.1 |
 | git | 2.43.0 |
 | Claude Code | 2.1.352 |
-| Codex CLI | codex-cli 0.166.0 |
+| Codex CLI | 0.177.4 (geçici npm kurulumu). İlk denenen 0.166.0 kurulumunda yardımcı ikili dosya eksikti. |
 | vercel-labs/skills CLI (`skills` npm) | 1.11.0. Yalnızca referans: kurucu kendi git çekicisini kullanır, çünkü SHA sabitleme, içerik özeti, sahiplik takibi ve `--dry-run` gerekiyor. |
 | yaml (çalışma zamanı) | 2.9.1 |
 | Playwright (görev aracı) | 1.66.1 |

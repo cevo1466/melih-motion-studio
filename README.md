@@ -32,10 +32,10 @@ flowchart TD
 Tek komut. Ana skill'i, 14 bağımlılığı, iki rolü ve kalıcı kuralı birlikte kurar:
 
 ```bash
-npx --yes github:OWNER/melih-motion-studio#v1.0.0 install --global --agent both
+npx --yes github:cevo1466/melih-motion-studio#main install --global --agent both
 ```
 
-`OWNER` ve `v1.0.0` yalnızca örnektir. Kendi GitHub kullanıcı adınızı ve yayınladığınız etiketi yazın.
+Node.js 20 veya üzeri ve Git gerekir. `#main` güncel dalı kullanır. Aynı sürümü tekrar kurmak için `#main` yerine `#` ve tam commit kimliğini yazın.
 
 | İstek | Komut |
 | --- | --- |
@@ -74,12 +74,12 @@ Kurulumdan sonra Claude Code veya Codex'te **yeni bir oturum açın**. Açık ot
 ## Güncelleme, denetim ve kaldırma
 
 ```bash
-npx --yes github:OWNER/melih-motion-studio#v1.1.0 update --global --agent both
-npx --yes github:OWNER/melih-motion-studio#v1.0.0 doctor --global
-npx --yes github:OWNER/melih-motion-studio#v1.0.0 uninstall --global --agent both
+npx --yes github:cevo1466/melih-motion-studio#main update --global --agent both
+npx --yes github:cevo1466/melih-motion-studio#main doctor --global
+npx --yes github:cevo1466/melih-motion-studio#main uninstall --global --agent both
 ```
 
-- **update**: Bağımlılıkları yeni etiketin sabitlediği commit'lere getirir. Talimat dosyalarında yalnızca yönetilen bloğu yeniler, ikinci bir blok eklemez. Elle değiştirdiğiniz dosya ve bloklara dokunmaz, bunları raporlar. Codex'te sonradan dolu bir `AGENTS.override.md` oluşturduysanız bloğu oraya taşır.
+- **update**: Bağımlılıkları seçilen paket sürümünün sabitlediği commit'lere getirir. Talimat dosyalarında yalnızca yönetilen bloğu yeniler, ikinci bir blok eklemez. Elle değiştirdiğiniz dosya ve bloklara dokunmaz, bunları raporlar. Codex'te sonradan dolu bir `AGENTS.override.md` oluşturduysanız bloğu oraya taşır.
 - **doctor**: Her araç için şunları ayrı ayrı denetler: etkin kural dosyası, bloğun tekil ve güncel olup olmadığı, ana skill, 14 bağımlılığın her biri, iki rol. Bu komut yalnızca dosyaları denetler; ajanların gerçek bir oturumda başlatıldığını doğrulamaz.
 - **uninstall**: Yalnızca kurucunun eklediği ve sonradan değiştirilmemiş parçaları kaldırır. Önceden var olan skill'leriniz, sonradan eklediğiniz kurallar ve değiştirdiğiniz dosyalar yerinde kalır. Kural dosyası kurulumdan önceki haline bayt düzeyinde döner.
 
@@ -158,35 +158,37 @@ Görev sırasında Playwright gerekirse projeye değil `~/.cache/melih-motion-st
 - `design-taste-frontend` yaklaşık 122 MB'dir ve her araç için ayrı kopyalanır.
 - `CODEX_HOME` değerini kurulumdan sonra değiştirirseniz Codex skill'leri (`~/.agents/skills`) önceki kurulum kaydıyla eşleşmeyebilir. Bu durumda `doctor` çakışmayı raporlar. Yeni `CODEX_HOME` ile önce `uninstall`, sonra `install` çalıştırın.
 
-## Yerel deneme (yayınlamadan önce)
+## Yerel deneme
 
 ```bash
 npm ci
 npm test                        # çevrimdışı birim + entegrasyon testleri
 npm run test:pack               # npm pack → tarball'dan geçici HOME'a kurulum
 npm run test:network            # gerçek GitHub kaynaklarıyla geçici HOME'a kurulum ve kaldırma
-npm run test:e2e:paid           # GERÇEK, ÜCRETLİ ajan oturumları (açık onay)
+node scripts/e2e-agents.mjs     # oturum açmadan senaryoları listele
+npm run test:e2e:paid -- --only A1,B1 --tools claude
+npm run test:e2e:paid -- --tools codex
 
 # Tarball'dan elle deneme (geçici HOME ile)
 npm pack
 HOME=$(mktemp -d) npx --yes --package ./melih-motion-studio-1.0.0.tgz melih-motion-studio install --global --agent both
 ```
 
+Gerçek oturumlar abonelik kotanızı tüketebilir veya hesabınızın API ücretlendirmesine tabi olabilir. `test:e2e:paid` komutu bu oturumları başlatır. Claude için varsayılan oturum bütçesi 6 USD'dir. Test sonuçları ve ham günlükler yerel önbellekte kalır. Günlükler özel bilgiler içerebilir, paylaşmadan önce inceleyin.
+
+[Gerçek oturumların sonuçları ve tarayıcı kontrolleri](docs/TEST-RESULTS.md) ayrı raporlanır. Codex testinde `codex --version` ile çalışan sürümü kontrol edin. 0.177.4 ile test edildi. Alt ajan doğrulaması için yerel oturum kayıtları gerekir.
+
 Yalnızca testlerde kullanılan ortam değişkenleri: `MMS_GIT_BASE` (git kaynak tabanı), `MMS_MANIFEST` (manifest yolu), `MMS_CACHE_DIR` (git önbelleği), `MMS_FAULT_INJECTION` (kesinti benzetimi).
 
 ## GitHub'a yayınlama
 
-Bu adımları siz uygularsınız:
+`main` dalına gönderilen paketi kurmadan kontrol etmek için aşağıdaki komutu kullanın.
 
 ```bash
-git remote add origin git@github.com:OWNER/melih-motion-studio.git
-git push -u origin main
-git tag v1.0.0
-git push origin v1.0.0
-npx --yes github:OWNER/melih-motion-studio#v1.0.0 install --global --agent both --dry-run
+npx --yes github:cevo1466/melih-motion-studio#main install --global --agent both --dry-run
 ```
 
-npm'de yayın gerekmez.
+npm'de yayın gerekmez. Bir sürüm etiketi yayınlandığında kurulum komutunda `#main` yerine o etiketi kullanabilirsiniz.
 
 ## Kaynaklar ve lisans
 
