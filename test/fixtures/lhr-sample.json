@@ -1,0 +1,13 @@
+{
+  "categories": {
+    "performance": { "score": 0.93 },
+    "accessibility": { "score": 0.96 },
+    "best-practices": { "score": 0.9 },
+    "seo": { "score": 1 }
+  },
+  "audits": {
+    "largest-contentful-paint": { "numericValue": 2100.4 },
+    "cumulative-layout-shift": { "numericValue": 0.02 },
+    "total-blocking-time": { "numericValue": 120 }
+  }
+}

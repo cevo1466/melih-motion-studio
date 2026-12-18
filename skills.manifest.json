@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "note": "Sabitlenmiş kaynaklar. ref = tam commit SHA, contentSha256 = skill ağacının treeDigest özeti. Üçüncü taraf kodu pakete dahil değildir; kurulumda kaynağından çekilir.",
+  "sources": [
+    {
+      "repo": "vercel-labs/skills",
+      "ref": "97dc068369c333513f644050f39315cb745d73d4",
+      "license": "MIT",
+      "skills": [
+        { "name": "find-skills", "path": "skills/find-skills", "contentSha256": "8cf1632b7191034e18be4923eafb921ac556b90e1447da0771b09cc9b2a20821" }
+      ]
+    },
+    {
+      "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "ref": "33026f90ac8b5f9953d8e4c8c33c7c695b072d1e",
+      "license": "MIT",
+      "skills": [
+        { "name": "ui-ux-pro-max", "path": ".claude/skills/ui-ux-pro-max", "contentSha256": "4be5967a8002cc29f970d8195df9984aa908419cf8f5e09425c704218b83afdb" }
+      ]
+    },
+    {
+      "repo": "leonxlnx/taste-skill",
+      "ref": "bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb",
+      "license": "MIT",
+      "skills": [
+        { "name": "design-taste-frontend", "path": "skills/taste-skill", "contentSha256": "2ba0fcc65e6c199e2e866b9e1d3e2f9f6b8c74c1a4bd8e532984c4522a55780e" }
+      ]
+    },
+    {
+      "repo": "cursor/plugins",
+      "ref": "6ddd43568b1b1629fa4a51a7e834324e8fae88eb",
+      "license": "MIT (pstack/plugin.json)",
+      "skills": [
+        { "name": "unslop", "path": "pstack/skills/unslop", "contentSha256": "63cb1124e120d70f0ceb549a0aa3e645605635de87eb72cccdce313bed1a10aa" }
+      ]
+    },
+    {
+      "repo": "obra/superpowers",
+      "ref": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "skills": [
+        { "name": "using-superpowers", "path": "skills/using-superpowers", "contentSha256": "05945f4b490fbbebef59a1cf9b6b0bf3171ff17c05d633dc951bd8234349a9a8" }
+      ]
+    },
+    {
+      "repo": "pbakaus/impeccable",
+      "ref": "e27f603ee6259fd7a7bc1429b9006a1bb3f16bca",
+      "license": "Apache-2.0",
+      "skills": [
+        {
+          "name": "impeccable",
+          "variants": {
+            "claude": { "path": ".claude/skills/impeccable", "contentSha256": "96666b26abf372ef491949fae09c0e7d1428a5a56283106623b392626866a5a9" },
+            "codex": { "path": ".agents/skills/impeccable", "contentSha256": "41287eb090cc54c9999a6fe133e8d77a8a4b9f04e7d77edefe6fb294090686bf" }
+          }
+        }
+      ]
+    },
+    {
+      "repo": "greensock/gsap-skills",
+      "ref": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "license": "MIT",
+      "skills": [
+        { "name": "gsap-core", "path": "skills/gsap-core", "contentSha256": "7d36aa032e06de20f94b33fe2f53666bcc20feff06fe56b3f40190b7fa1640ff" },
+        { "name": "gsap-scrolltrigger", "path": "skills/gsap-scrolltrigger", "contentSha256": "e1b1247edee93e0a16c93b75703788e14b9b42cede8dae635c6c17962e581152" },
+        { "name": "gsap-timeline", "path": "skills/gsap-timeline", "contentSha256": "f81364a3eb4b86466dc70bb397346f13b93cdf10e229eeb38667dc6728882b10" },
+        { "name": "gsap-performance", "path": "skills/gsap-performance", "contentSha256": "d919813acee168570619ff02a7cbd37c2227b566838da97f82f45d7b25ad8918" },
+        { "name": "gsap-plugins", "path": "skills/gsap-plugins", "contentSha256": "72bc047824b182533d9a1b99b214d89195ca50d07c4b73e8fd48b287a7f91f25" },
+        { "name": "gsap-utils", "path": "skills/gsap-utils", "contentSha256": "356ca9fb6078c3e0c4b9153c27fbf4ffa6fcd04a549fd8ea34174f0c7e1eed01" },
+        { "name": "gsap-frameworks", "path": "skills/gsap-frameworks", "contentSha256": "5d76ea7fd1527cab4ca23a4e6f8d0d6f2a5a9cda8c73624fb47fecedf54a8a0d" }
+      ]
+    },
+    {
+      "repo": "github/awesome-copilot",
+      "ref": "b90a917abab5938d6769ccc57ac4d4ef5dfc1172",
+      "license": "MIT",
+      "skills": [
+        { "name": "gsap-framer-scroll-animation", "path": "skills/gsap-framer-scroll-animation", "contentSha256": "cc72c4641359a544fa991e13fa9c455ce03abd1f6b74e44b5da9970a42af3f53" }
+      ]
+    }
+  ],
+  "optional": {
+    "react": [
+      {
+        "repo": "greensock/gsap-skills",
+        "ref": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+        "license": "MIT",
+        "skills": [
+          { "name": "gsap-react", "path": "skills/gsap-react", "contentSha256": "e3d102adef94f9b28ae19d9dec7b3388f2cd74979e5764f25d1ceefefc70ac8f" }
+        ]
+      }
+    ]
+  },
+  "roles": ["design-director", "motion-director"]
+}

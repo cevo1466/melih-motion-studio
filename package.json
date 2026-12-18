@@ -1,0 +1,33 @@
+{
+  "name": "melih-motion-studio",
+  "version": "1.0.0",
+  "description": "Claude Code ve Codex CLI için tasarım + animasyon Agent Skill paketi ve tek komutluk kurucusu.",
+  "type": "module",
+  "bin": {
+    "melih-motion-studio": "bin/cli.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "skills",
+    "roles",
+    "templates",
+    "skills.manifest.json",
+    "README.md",
+    "THIRD_PARTY.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=4 test/",
+    "test:pack": "node scripts/pack-test.mjs",
+    "test:network": "node scripts/smoke-network.mjs",
+    "test:e2e:paid": "node scripts/e2e-agents.mjs --paid"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "yaml": "2.9.1"
+  }
+}

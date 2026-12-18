@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QC fixture</title>
+<style>
+  body { margin: 0; font-family: sans-serif; }
+  header, footer { padding: 16px; background: #eee; }
+  .hero { height: 400px; position: relative; background: #fff; overflow: hidden; }
+  .box { position: absolute; top: 100px; left: 0; width: 120px; height: 120px; background: #e11; }
+</style></head>
+<body>
+  <header>Başlık</header>
+  <section class="hero"><h1>Ürün tek cümlede</h1><div class="box"></div></section>
+  <footer>Alt bilgi</footer>
+  <script>
+    document.querySelector('.box').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(240px)' }], { duration: 2000, fill: 'both' });
+  </script>
+</body></html>
