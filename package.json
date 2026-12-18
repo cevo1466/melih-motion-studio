@@ -21,7 +21,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=4 test/",
+    "test": "node --test --test-concurrency=4 test/*.test.js",
     "test:pack": "node scripts/pack-test.mjs",
     "test:network": "node scripts/smoke-network.mjs",
     "test:e2e:paid": "node scripts/e2e-agents.mjs --paid"
