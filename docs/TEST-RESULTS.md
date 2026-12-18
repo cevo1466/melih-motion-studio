@@ -41,6 +41,16 @@
 
 - **Ürün hatası vs. kota engeli ayrımı:** 1. turdaki hafıza eksikliği üzerine `SKILL.md`'de 6 hafıza dosyası zorunlu hale getirildi. 2. turda iki ajan paralel başlatıldı ve 6/6 hafıza dosyası oluştu; ancak `motion-director` 5 saatlik Claude Pro kullanım sınırına takılıp erken sonlandı (`You've hit your 5-hour limit`) ve site dosyaları yazılamadı. 3. doğrulama denemesinde ise iki istek de doğrudan kota reddi (`rate_limit_info.status = rejected`) aldı. Düzeltilen değerlendirme betiği bu iki kota denemesini artık **KALDI** olarak işaretliyor. Claude Pro A1/B1 yeniden testi, kota İstanbul saatiyle 16.10'da yenilendikten sonra tekrarlanmalıdır.
 
+### Antigravity (Gemini 4 Neon) — Kalan 3 senaryo iş akışı doğrulaması (A1, B1, A3)
+
+Claude Pro ve Codex CLI kotalarının yenilenmesini beklemeden, `melih-motion-studio` iş akışını, rol talimatlarını (`roles/design-director.md`, `roles/motion-director.md`), 6 dosyalık proje hafızasını ve Chrome görsel QC döngüsünü uçtan uca doğrulamak için kalan üç senaryo (`A1`, `B1`, `A3` izole kartlarla) doğrudan Antigravity üzerinde gerçek paralel salt-okunur alt ajan çiftleriyle çalıştırıldı. (Not: Bu koşu skill/rol/QC akışını doğrular; Claude Code veya Codex CLI ikili dosyasının kendi yerine geçmez.)
+
+| Senaryo | Sonuç | Paralel direktörler & QC | Chrome (6 genişlik × 5 faz) |
+| --- | --- | --- | --- |
+| A1 Ana sayfamı yenile (Tarifçi) | GEÇTİ | 2 paralel salt-okunur alt ajan + aynı çiftle 2. görsel QC (Design 4.55/5, Motion 4.8/5) + 1 düzeltme döngüsü; 6/6 hafıza dosyası. | 54 görüntü, 30/30 faz doğrulandı (`seek: hook`), 5/5 benzersiz faz, 0 yatay taşma, 0 sayfa hatası. |
+| B1 Ana sayfamı yenile (Atlas Lojistik) | GEÇTİ | 2 paralel salt-okunur alt ajan + aynı çiftle 2. görsel QC (Design 4.7/5, Motion 4.4/5) + 1 düzeltme döngüsü (`.alert-strip` 5 faz boyunca sabit 469 px); 6/6 hafıza dosyası. | 54 görüntü, 30/30 faz doğrulandı (`seek: hook`), 5/5 benzersiz faz, 0 yatay taşma, 0 sayfa hatası. |
+| A3 Mobil menü taşması (izole kartlarla) | GEÇTİ | 2 paralel salt-okunur alt ajan + aynı çiftle 2. görsel QC (her iki direktörden 0 kritik / 0 önemli ile **ONAYLANDI**); `heroUntouched: true`; 6/6 hafıza dosyası. | 54 görüntü, 6 genişlikte 0 yatay taşma, 0 sayfa hatası; 360/390/768 px'te aç/kapa (`aria-expanded`, `inert`), `Escape` ve odak dönüşü doğrulandı. |
+
 ## Üretilen sitelerin gerçek Chrome doğrulaması
 
 Sistem Chrome'u ile `skills/melih-motion-studio/scripts/capture.mjs` üzerinden 6 genişlikte (`360, 390, 768, 1024, 1440, 1920 px`) ve 5 animasyon fazında kontrol edildi:
