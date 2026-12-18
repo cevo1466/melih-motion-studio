@@ -314,7 +314,12 @@ export async function runInstall(opts) {
           op(`${action === 'install' ? 'rol yaz' : 'rol güncelle'} ${file}`);
           if (!dryRun) {
             if (action === 'install') tx.created(file);
-            else tx.fileReplaced(file, await backupFile(file));
+            else {
+              // Our own unmodified generated file: keep the old copy only until commit.
+              const aside = `${file}.mms-old-${process.pid}`;
+              tx.movedAside(file, aside);
+              await rename(file, aside);
+            }
             await mkdir(path.dirname(file), { recursive: true });
             await atomicWriteFile(file, content, { allowedRoots });
           }
