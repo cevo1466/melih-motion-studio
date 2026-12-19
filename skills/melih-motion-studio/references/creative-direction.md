@@ -1,12 +1,14 @@
 # Yaratıcı yön
 
-**Ne zaman:** Yalnızca `build` (yeni site) ve `redesign` (kapsamlı yenileme) işlerinde, kodlamadan önce. `narrow` ve `audit` işlerinde kullanılmaz. Kullanıcı "direkt uygula" derse atlanır.
+**Ne zaman:** `build` (yeni site), `redesign` (kapsamlı yenileme) ve hero tasarımı işlerinde, kodlamadan önce. `narrow` ve `audit` işlerinde kullanılmaz. Kullanıcı "direkt uygula" derse atlanır.
 
-## Üç konsept
+Bu aşama [Creative Concept Engine](creative-concept-engine.md) ile yürütülür ve `scripts/concepts.mjs` ile denetlenir. Bu dosya yaratıcı ilkeleri anlatır; adımlar, puan kriterleri ve kalite kapısı o dosyadadır.
 
-Ana ajan, markanın içeriğinden birbirinden gerçekten farklı **üç konsept tezi** (A, B, C) yazar. Her tez tek cümledir. Örnek: "Ürün bir atölye tezgâhı gibi: parçalar birleşerek sonucu oluşturur."
+## En az üç konsept
 
-Her konsept şu 8 alanla doldurulur (şablon: `templates/concept-card.md`):
+Ana ajan önce markayı, hedef kitleyi, rakipleri ve değer önerisini analiz eder. Ardından markanın içeriğinden birbirinden gerçekten farklı en az **üç konsept tezi** (A, B, C) yazar. Her tez tek cümledir ve bir metafor taşır. Örnek: "Ürün bir atölye tezgâhı gibi: parçalar birleşerek sonucu oluşturur."
+
+Her konseptin görsel kimliği, tipografisi, renk paleti, kompozisyonu, metaforu, hikâye anlatımı ve animasyon yaklaşımı belirlenir. Kart şu 8 alanla doldurulur (şablon: `templates/concept-card.md`):
 
 | Alan | Kim doldurur |
 | --- | --- |
@@ -19,31 +21,25 @@ Her konsept şu 8 alanla doldurulur (şablon: `templates/concept-card.md`):
 | Storytelling | motion-director |
 | Interaction design | motion-director |
 
-İki ajan paralel çalışır. Ana ajan çıktıları birleştirip üç tam konsept kartı oluşturur.
+İki ajan paralel ve bağımsız çalışır. Ana ajan çıktıları birleştirip tam konsept kartları oluşturur.
 
 ## Seçim
 
-Her konsepti 1–5 arası puanla:
-
-1. Marka uyumu
-2. Ana mesajın ilk karede netliği
-3. Erişilebilirlik ve okunabilirlik
-4. Uygulama maliyeti ve performans riski
-5. Özgünlük (bu projenin önceki konseptleriyle ve yaygın şablonlarla karşılaştırarak)
-
-En yüksek toplamı alan konsepti seç. Eşitlikte 2 numaralı kritere bak. Seçimi ve elenen iki konsepti tek paragrafla `design-decisions.md` dosyasına, konsept kartını `references.md` dosyasına yaz.
+İki direktör her konsepti ayrı ayrı 1–5 arası puanlar: **özgünlük, marka uyumu, görsel kalite, hikâye anlatımı, kullanılabilirlik ve performans**. En yüksek toplamı alan konsept gerekçesiyle seçilir; seçilen konsept için art direction, storyboard ve animasyon koreografisi yazılır. `concepts.mjs commit` seçimi `design-decisions.md`, konseptleri `references.md` dosyasına yazar.
 
 ## Tekrar önleme
 
-- Önce `.melih-motion-studio/references.md` ve `design-decisions.md` dosyalarını oku. Bu projede reddedilen ya da daha önce kullanılan kompozisyonları tekrarlama.
+- Her projede aynı hero düzeni, renk paleti, animasyon tekniği ve kompozisyon tekrar kullanılmaz. `concepts.mjs` bunu projeler arası parmak izi defteriyle denetler ([ayrıntı](creative-concept-engine.md#tekrar-önleme)).
+- Önce `.melih-motion-studio/references.md`, `design-decisions.md` ve geri bildirim kaydını oku. Bu projede reddedilen yaklaşımları tekrarlama.
 - Kaçınılacak hazır kalıplar: ortalanmış başlık, altında iki buton ve üçlü kart dizisi; her bölümde aynı fade-up; anlamsız gradyan blob'ları; "AI" parıltıları. Gerekçesi yoksa bunları kullanma.
 
-## Referans kaynakları
+## Referans kaynakları ve kalite çıtası
 
-Bu kaynakları gerektiğinde gerçek tarayıcıda incele. Erişemediğini açıkça yaz.
+Kalite çıtası Awwwards, Supahero ve CSS Design Awards düzeyindeki yaratıcı işlerdir. Teknik testlerin geçmesi bu çıtaya ulaşıldığı anlamına gelmez; teslimden önce iki direktör yaratıcı kaliteyi ayrıca puanlar. Bu kaynakları gerektiğinde gerçek tarayıcıda incele. Erişemediğini açıkça yaz.
 
 - https://supahero.io/ (animasyonlu hero koleksiyonu)
 - https://www.awwwards.com/
+- https://www.cssdesignawards.com/
 - https://www.siteinspire.com/
 - https://www.landingfolio.com/
 - https://www.godly.website/

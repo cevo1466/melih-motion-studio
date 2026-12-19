@@ -19,13 +19,15 @@
 - `prefers-reduced-motion`. Rota değişimi (SPA'da temizlik).
 - 360, 390, 768, 1024, 1440, 1920 px genişlikte taşma ve örtüşme ([visual-qc.md](visual-qc.md)).
 - Varsa lint, tip kontrolü, test ve üretim derlemesi.
-- Performans bütçesi ([performance-budget.md](performance-budget.md)).
+- Performans bütçesi ([performance-budget.md](performance-budget.md)): masaüstü ve CPU kısıtlı mobil profil.
+- Faz doğrulaması, geri sarma ve yarıda kesme sonuçları (`capture.mjs` manifest'i).
 
 ## Teslim raporu
 
 1. Ne değişti (dosyalar ve kısa gerekçe).
-2. Seçilen konsept ve storyboard özeti.
+2. Seçilen konsept, puan tablosu ve storyboard özeti (konsept motoru çalışmadıysa nedeni: `narrow`, `audit` veya kullanıcı istisnası).
 3. Çalıştırılan testler ve sonuçları. Çalıştırılamayanlar ve nedenleri.
 4. Ölçülen performans değerleri (lab/saha ayrı). Ölçülmeyenler "ölçülmedi" olarak yazılır.
-5. QC döngü sayısı ve açık kalan sorunlar.
+5. QC döngü sayısı, kalite kapısı sonucu (teknik ve yaratıcı ayrı ayrı) ve açık kalan sorunlar. Teknik testlerin geçmesini görsel kalite kanıtı olarak sunma.
 6. Paralel çalışma kanıtı: iki ajan aynı turda başladı mı? Desteklenmediyse açıkça yaz.
+7. Kullanıcının kabul, ret veya revize kararı geldiyse `memory.mjs feedback` ile kaydedildiğini yaz.

@@ -4,6 +4,7 @@
 
 1. **Amaç ve ana eylem.** Kullanıcı ilk ekranda ne yapmalı? (kayıt, demo, satın alma, iletişim)
 2. **Hedef kitle ve marka dili.** README, mevcut metinler, logo, renkler, `.melih-motion-studio/brand-context.md`.
+2a. **Marka değerlendirmesi.** Hedef kitle, ürün vaadi, somut kanıt (kaynağıyla) ve ana dönüşüm hedefi (ölçütüyle). En az iki rakibin sitesine bak: hangi kalıbı kullanıyorlar, bizi ne ayırır? Bilinmeyeni "doğrulanmalı" diye işaretle. Sonucu `brand-context.md` dosyasına yaz.
 3. **Teknoloji yığını.** `package.json`, framework (Next.js, Astro, Vite, statik HTML), stil sistemi (Tailwind, CSS Modules), mevcut animasyon kütüphaneleri.
 4. **Bileşenler ve varlıklar.** Mevcut tasarım token'ları, ikonlar, görseller, fontlar.
 5. **Mevcut durum.** Siteyi çalıştır. Başlangıç görüntülerini `scripts/capture.mjs` ile al (`--out .melih-motion-studio/screens/baseline` ya da audit modunda geçici bir dizin).

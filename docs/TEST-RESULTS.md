@@ -1,4 +1,18 @@
-# Test sonuçları (2026-12-18)
+# Test sonuçları
+
+## 2026-12-19 — Creative Concept Engine, faz doğrulaması, mobil performans, geri bildirim
+
+- `npm test` (sistem Chrome'u + araç önbelleğindeki Playwright 1.66.1 ile): **173/173 geçti, 0 atlandı.** Yeni testler:
+  - `test/capture.test.js`: Gerçek tarayıcıda dört senaryo çalıştı. (1) Hareketli fazlar piksel farkıyla doğrulanıyor; geri sarma ve yarıda kesme tutarlı. (2) Seek çalıştığı halde ekranı değiştirmeyen animasyon (`static-anim.html`) artık **doğrulanmamış** sayılıyor. (3) Kesilince başa zıplayan animasyon (`jump-anim.html`) yakalanıyor; beklenen sahne durumu denetleniyor. (4) Masaüstü ve CPU 4× kısıtlı 390 px mobil profil ölçülüyor. Piksel farkı, kare/uzun görev özeti, bütçe ve kesme kararı için saf işlev testleri de eklendi.
+  - `test/concepts.test.js` (18 test): analiz alanları, en az üç konsept, gerçekten farklı konseptler, sözlük değerleri, iki direktörün bağımsız altı kriterli puanları, seçim-puan tutarlılığı, art direction/storyboard/koreografi, hareket yasağında `static`, projeler arası defter ve proje içi reddedilen konsept engeli, `commit` sonrası hafıza yazımı. Kalite kapısı, teknik testler geçse de yaratıcı puan düşükse kalıyor. `narrow` ve `audit` işleri reddediliyor.
+  - `test/memory.test.js`: marka değerlendirmesi denetimi; kabul/ret/revize geri bildirimi (neden, kanıt, ölçüm, konsept parmak izi); geçersiz ve proje dışı kanıtın reddi.
+  - `test/e2e-agents.test.js`: ikinci QC'nin aynı iki rolle "Mod: C" olarak yapıldığının tespiti (Claude SendMessage veya yeniden başlatma, Codex send_input). Ayrıca QC çekimi, konsept motoru, QC kapısı kaydı ve teslim raporu denetimleri; A3'te (dar kapsam) konsept motorunun çalışmadığının denetimi.
+  - `test/creative.test.js`: SKILL.md, roller, kapsam, QC, hafıza ve performans belgelerinin yeni davranışları içerdiği.
+- Örnek projede komut satırı akışı (init → check → commit → capture → gate) baştan sona çalıştırıldı. Teknik koşulların hepsi geçtiği halde motion-director'ın yaratıcı puanı 6,7 olduğu için kapı **KALDI** dedi ve kayıt `concepts.json` dosyasına yazıldı.
+- `npm run test:pack`: **geçti** (`claude 22/2`, `codex 22/2`; tarball yeni betikleri ve belgeyi içeriyor).
+- **Gerçek ajan testi (`--paid`) bu değişikliklerle henüz çalıştırılmadı.** `scripts/e2e-agents.mjs` A1 ve B1 için artık tam akışı tek koşuda denetliyor: paralel alt ajanlar, 6/6 hafıza, marka değerlendirmesi, konsept motoru, gerçek kod değişikliği, QC çekimi, aynı iki rolle ikinci QC, kalite kapısı kaydı ve teslim raporu. Çalıştırmak abonelik kotası tüketir: `node scripts/e2e-agents.mjs --paid --tools claude --only A1,B1,A3`.
+
+## 2026-12-18
 
 ## Otomatik testler
 - `npm test` (sistem Chrome'u + Playwright ile): **129/129 geçti** (`test/e2e-agents.test.js` içindeki 7 yeni değerlendirme testi ve gerçek tarayıcı faz çekimi testi dahil).

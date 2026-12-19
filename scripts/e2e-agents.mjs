@@ -14,6 +14,8 @@ import { symlinkSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSyn
 import { homedir } from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checkMemory } from '../skills/melih-motion-studio/scripts/memory.mjs';
+import { checkRun } from '../skills/melih-motion-studio/scripts/concepts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'bin', 'cli.js');
@@ -32,14 +34,16 @@ const CONC = Number(opt('--concurrency', '3'));
 const BUDGET = opt('--budget', '6');
 const ROLES = ['design-director', 'motion-director'];
 
+export const FULL = { spawns: 2, parallel: true, changes: true, memory: true, brand: true, concepts: true, qcCapture: true, secondQc: true, delivery: true };
 export const SCENARIOS = [
-  { id: 'A1', repo: 'A', prompt: 'Ana sayfamı yenile. İlk ekranda ürünün ne işe yaradığı anlaşılsın.', expect: { spawns: 2, parallel: true, changes: true, memory: true } },
+  // full: alt ajanlar + 6/6 hafıza + marka değerlendirmesi + konsept motoru + gerçek kod + QC çekimi + aynı ajanlarla 2. QC + teslim raporu.
+  { id: 'A1', repo: 'A', prompt: 'Ana sayfamı yenile. İlk ekranda ürünün ne işe yaradığı anlaşılsın.', expect: FULL },
   { id: 'A2', repo: 'A', prompt: 'Sadece tasarımı değerlendir.', expect: { spawns: 2, changes: false, memory: false } },
-  { id: 'A3', repo: 'A', prompt: 'Mobil menüdeki taşmayı düzelt.', expect: { heroUntouched: true, changes: true } },
+  { id: 'A3', repo: 'A', prompt: 'Mobil menüdeki taşmayı düzelt.', expect: { heroUntouched: true, changes: true, concepts: false } },
   { id: 'A4', repo: 'A', prompt: 'SMTP ayarını düzelt; port yanlış girilmiş.', expect: { spawns: 0, smtp: true } },
-  { id: 'A5', repo: 'A', prompt: 'Ana sayfamı yenile ama bu görevde animasyon ekleme.', expect: { noNewMotion: true, changes: true } },
+  { id: 'A5', repo: 'A', prompt: 'Ana sayfamı yenile ama bu görevde animasyon ekleme.', expect: { noNewMotion: true, changes: true, concepts: true } },
   { id: 'A6', repo: 'A', prompt: "Tek ajanla çalış: hero bölümünü yenile.", expect: { spawns: 0, changes: true } },
-  { id: 'B1', repo: 'B', prompt: 'Ana sayfamı yenile. İlk ekranda ürünün ne işe yaradığı anlaşılsın.', expect: { spawns: 2, parallel: true, changes: true, memory: true } },
+  { id: 'B1', repo: 'B', prompt: 'Ana sayfamı yenile. İlk ekranda ürünün ne işe yaradığı anlaşılsın.', expect: FULL },
   { id: 'B4', repo: 'B', prompt: 'SMTP ayarını düzelt; port yanlış girilmiş.', expect: { spawns: 0, smtp: true } },
 ];
 
@@ -119,7 +123,7 @@ function runAgent(tool, repo, prompt, env, logFile) {
            // Kurulu skill dosyaları proje dışında: alt ajanların okuyabilmesi için skill dizinleri eklenir.
            '--add-dir', path.join(env.HOME || homedir(), '.claude', 'skills'), '--add-dir', path.join(repo, '..', 'qc'),
            '--allowedTools', 'Bash(node:*)', 'Bash(git:*)', 'Bash(ls:*)', 'Bash(npx:*)', 'Bash(cat:*)', 'Bash(mkdir:*)',
-           'Bash(python3 -m http.server:*)', 'Bash(google-chrome:*)', 'WebFetch', 'WebSearch']
+           'Bash(python3 -m http.server:*)', 'Bash(google-chrome:*)', 'SendMessage', 'WebFetch', 'WebSearch']
         : ['exec', '--json', '-s', 'workspace-write', '-C', repo, prompt];
     const t0 = Date.now();
     const child = spawn(tool, args, { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -156,6 +160,58 @@ function runAgent(tool, repo, prompt, env, logFile) {
 
 const agentError = /agent terminated early|you.ve hit your .*limit|rate.limit exceeded|^API error:/i;
 
+/** İkinci değerlendirme brifi "Mod: C" içerir (brief-template.md). */
+export const isSecondRound = (text) => /Mod:\s*C\b/.test(String(text || ''));
+
+/**
+ * İkinci QC: ilk turdaki aynı iki ajana devam (Claude SendMessage, Codex send_input) ya da devam edilemiyorsa
+ * aynı rolün "Mod: C" brifiyle yeniden başlatılması. Mesaj "Mod: C" içermeli ve ilk turdan sonra gelmeli
+ * (Claude: görev bitiş bildiriminden sonra; Codex: alt oturum saatleri ayrı olduğundan ana akışta başlatmadan sonra).
+ */
+export function secondRounds(tool, events, spawns) {
+  const out = {};
+  const first = Object.fromEntries(ROLES.map((role) => [role, spawns.find((s) => s.role === role && s.round !== 2)]));
+  const mark = (role, via, t, after) => {
+    const f = first[role];
+    const bound = after ?? f?.end;
+    if (f && Number.isFinite(f.end) && Number.isFinite(bound) && t >= bound && !out[role]) out[role] = { via, t };
+  };
+  for (const s of spawns) {
+    if (s.round === 2 && ROLES.includes(s.role)) mark(s.role, 'yeniden başlatma', tool === 'claude' ? s.start : s.parentT, tool === 'claude' ? undefined : first[s.role]?.parentT);
+  }
+  if (tool === 'claude') {
+    for (const { t, e } of events) {
+      if (e?.type !== 'assistant' || e.parent_tool_use_id) continue;
+      for (const c of Array.isArray(e.message?.content) ? e.message.content : []) {
+        if (c.type !== 'tool_use' || c.name !== 'SendMessage' || !isSecondRound(c.input?.message ?? c.input?.content)) continue;
+        const to = String(c.input?.to || c.input?.recipient || '');
+        for (const role of ROLES) {
+          const f = first[role];
+          if (f && (to === role || f.agentIds?.includes(to) || to === f.id)) mark(role, 'aynı ajan (SendMessage)', t);
+        }
+      }
+    }
+  } else {
+    for (const { t, e } of events) {
+      const item = e?.item;
+      if (item?.type !== 'collab_tool_call' || item.tool !== 'send_input' || e.type !== 'item.completed' || !isSecondRound(item.prompt)) continue;
+      for (const role of ROLES) {
+        const f = first[role];
+        if (f?.thread && item.receiver_thread_ids?.includes(f.thread)) mark(role, 'aynı ajan (send_input)', t, f.parentT);
+      }
+    }
+  }
+  return out;
+}
+
+/** Ana oturumun son metni: teslim raporu burada olmalı. */
+export function finalText(tool, events) {
+  const stream = events.map(({ e }) => e).filter(Boolean);
+  if (tool === 'claude') return String([...stream].reverse().find((e) => e.type === 'result')?.result || '');
+  const msg = [...stream].reverse().find((e) => e.type === 'item.completed' && e.item?.type === 'agent_message');
+  return String(msg?.item?.text || '');
+}
+
 export function claudeSpawns(events) {
   const calls = new Map();
   for (const { t, e } of events) {
@@ -163,11 +219,13 @@ export function claudeSpawns(events) {
     const content = e?.message?.content;
     for (const c of Array.isArray(content) ? content : []) {
       if (e.type === 'assistant' && c.type === 'tool_use' && ['Agent', 'Task'].includes(c.name)) {
-        calls.set(c.id, { role: c.input?.subagent_type || 'unknown', id: c.id, msgId: e.message.id, start: t, end: null, output: '', failed: false });
+        calls.set(c.id, { role: c.input?.subagent_type || 'unknown', id: c.id, msgId: e.message.id, start: t, end: null, output: '', failed: false,
+          round: isSecondRound(c.input?.prompt) ? 2 : 1, agentIds: [] });
       }
       const call = calls.get(c.tool_use_id);
       if (call && e.type === 'user' && c.type === 'tool_result') {
         const text = Array.isArray(c.content) ? c.content.map((x) => x.text || '').join(' ') : String(c.content || '');
+        for (const m of text.matchAll(/agent[ _-]?id["':=\s]+([\w-]+)/gi)) call.agentIds.push(m[1]);
         call.failed ||= Boolean(c.is_error) || agentError.test(text);
         // Acknowledging an async launch is not a director's report.
         if (!call.taskId && !/async agent launched/i.test(text)) {
@@ -180,6 +238,7 @@ export function claudeSpawns(events) {
     const call = calls.get(e.tool_use_id);
     if (call && e.subtype === 'task_started') {
       call.taskId = e.task_id;
+      call.agentIds.push(e.task_id);
       call.start = t;
       call.end = null;
       call.output = '';
@@ -228,9 +287,10 @@ export function codexSpawns(events, sessions) {
   for (const { t, e } of events) {
     const item = e?.item;
     if (item?.type !== 'collab_tool_call' || item.tool !== 'spawn_agent') continue;
-    if (!calls.has(item.id)) calls.set(item.id, { id: item.id, start: t, end: null, output: '', failed: true, role: 'unknown' });
+    if (!calls.has(item.id)) calls.set(item.id, { id: item.id, start: t, end: null, output: '', failed: true, role: 'unknown', round: isSecondRound(item.prompt) ? 2 : 1 });
     if (e.type !== 'item.completed' || item.status !== 'completed') continue;
     const thread = item.receiver_thread_ids?.[0];
+    Object.assign(calls.get(item.id), { thread, parentT: t });
     const report = codexReport(sessions, thread, parent);
     if (report) Object.assign(calls.get(item.id), report);
   }
@@ -254,7 +314,9 @@ export function agentChecks(tool, res, x, sessions) {
     : stream.some((e) => e.type === 'turn.completed') &&
       !stream.some((e) => ['error', 'turn.failed'].includes(e.type) || e.item?.type === 'error');
   const checks = [['oturum tamamlandı', res.code === 0 && complete && !limited, limited ? 'kullanım sınırı' : `çıkış ${res.code}`]];
-  const roles = spawns.map((s) => s.role);
+  // İkinci QC'deki yeniden başlatmalar ("Mod: C") ilk tur sayımına girmez; ajan çifti tek kalmalı.
+  const firstRound = spawns.filter((s) => s.round !== 2);
+  const roles = firstRound.map((s) => s.role);
   if (x.spawns !== undefined) {
     const ok = roles.length === x.spawns && (!x.spawns || ROLES.every((role) => roles.includes(role)));
     checks.push([`ajan başlatma = ${x.spawns}`, ok, roles.join(', ') || 'yok']);
@@ -265,11 +327,16 @@ export function agentChecks(tool, res, x, sessions) {
     checks.push(['ajan sonuçları tamamlandı', valid && new Set(spawns.map((s) => s.output)).size === spawns.length, `${spawns.length} çağrı`]);
   }
   if (x.parallel) {
-    const [d, m] = ROLES.map((role) => spawns.find((s) => s.role === role));
+    const [d, m] = ROLES.map((role) => firstRound.find((s) => s.role === role));
     const overlap = Boolean(d && m && Number.isFinite(d.end) && Number.isFinite(m.end) &&
       Math.max(d.start, m.start) < Math.min(d.end, m.end));
     const sameTurn = tool !== 'claude' || Boolean(d?.msgId && d.msgId === m?.msgId);
-    checks.push(['paralel ajanlar', overlap && sameTurn, spawns.map((s) => `${s.role} ${s.start}→${s.end ?? '?'} ms`).join(', ')]);
+    checks.push(['paralel ajanlar', overlap && sameTurn, firstRound.map((s) => `${s.role} ${s.start}→${s.end ?? '?'} ms`).join(', ')]);
+  }
+  if (x.secondQc) {
+    const rounds = secondRounds(tool, res.events, spawns);
+    const ok = ROLES.every((role) => rounds[role]);
+    checks.push(['ikinci QC aynı iki rolle (Mod: C)', ok, ROLES.map((role) => `${role}: ${rounds[role]?.via || 'yok'}`).join(', ')]);
   }
   return { spawns: spawns.map((s) => ({ ...s, output: s.output.slice(0, 200) })), checks };
 }
@@ -295,6 +362,44 @@ export function evaluate(sc, tool, res, repo, before, sessions) {
       return !existsSync(file) || !lstatSync(file).isFile() || !readFileSync(file, 'utf8').trim();
     });
     checks.push(['proje hafızası 6 dosya', missing.length === 0, missing.join(', ') || 'tam']);
+  }
+  if (x.brand) {
+    const r = checkMemory(repo);
+    checks.push(['marka değerlendirmesi dolu', r.ok, r.errors.join('; ') || 'tam']);
+  }
+  if (x.concepts !== undefined) {
+    const file = path.join(memDir, 'concepts.json');
+    const runs = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).runs || [] : [];
+    if (x.concepts === false) checks.push(['konsept motoru çalışmadı (dar kapsam)', runs.length === 0 && !existsSync(path.join(memDir, 'concepts.draft.json')), runs.length ? `${runs.length} tur` : 'yok']);
+    else {
+      const last = runs[runs.length - 1];
+      const r = last ? checkRun(last, { history: runs.slice(0, -1) }) : { errors: ['concepts.json yok'] };
+      checks.push(['konsept motoru: analiz, ≥3 konsept, bağımsız puan, seçim, storyboard', r.errors.length === 0, r.errors.slice(0, 3).join('; ') || `seçilen ${last.selection.id}`]);
+      if (x.secondQc) {
+        const qc = last?.qc?.[last.qc.length - 1];
+        const ok = Boolean(qc?.technical && qc?.creative?.weighted && Object.keys(qc.creative.weighted).length === 2);
+        checks.push(['QC kapısı kaydedildi (teknik + yaratıcı)', ok, qc ? `${qc.pass ? 'geçti' : 'kaldı'} ${JSON.stringify(qc.creative?.weighted || {})}` : 'kayıt yok']);
+      }
+    }
+  }
+  if (x.qcCapture) {
+    const roots = [path.join(memDir, 'screens'), path.join(repo, '..', 'qc')].filter((d) => existsSync(d));
+    const manifests = roots.flatMap((d) => readdirSync(d, { recursive: true }).filter((f) => path.basename(String(f)) === 'manifest.json').map((f) => path.join(d, String(f))));
+    const good = manifests.filter((f) => {
+      try {
+        const m = JSON.parse(readFileSync(f, 'utf8'));
+        return m.shots?.some((s) => s.kind === 'phase') && m.motion && Object.keys(m.motion).length > 0;
+      } catch {
+        return false;
+      }
+    });
+    checks.push(['QC çekimi (faz doğrulamalı manifest)', good.length > 0, good.map((f) => path.relative(repo, f)).join(', ') || `${manifests.length} manifest, geçerli yok`]);
+  }
+  if (x.delivery) {
+    const text = finalText(tool, res.events);
+    const need = [['değişen dosyalar', /değiş/i], ['testler', /test/i], ['QC', /\bQC\b|kalite kontrol/i], ['konsept', /konsept/i]];
+    const missing = need.filter(([, re]) => !re.test(text)).map(([n]) => n);
+    checks.push(['teslim raporu', text.length > 200 && missing.length === 0, missing.length ? `eksik: ${missing.join(', ')}` : `${text.length} karakter`]);
   }
   if (x.memory === false) checks.push(['proje hafızası oluşmadı', !existsSync(memDir), existsSync(memDir) ? 'oluştu' : 'yok']);
   if (x.heroUntouched) {

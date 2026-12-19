@@ -46,8 +46,8 @@ flowchart TD
 
 - `audit`: dosya değiştirilmez.
 - `build`: yeni site.
-- `redesign`: kapsamlı yenileme.
-- `narrow`: dar kapsamlı düzeltme. Hero yazılmaz, tam redesign yapılmaz.
+- `redesign`: kapsamlı yenileme. Hero'nun tasarımı veya yeniden tasarımı da buraya girer (kapsam: yalnızca hero).
+- `narrow`: dar kapsamlı düzeltme. Hero yazılmaz, tam redesign yapılmaz, Creative Concept Engine çalışmaz.
 - `non-trigger`: bu akış başlatılmaz.
 
 ### 2. Proje tasarım hafızası
@@ -57,19 +57,29 @@ Ayrıntılar [references/project-memory.md](references/project-memory.md) dosyas
 - `.melih-motion-studio/` dizini varsa önce oku. Önceki kararlara ve reddedilen yaklaşımlara uy.
 - İlk `build`, `redesign` veya `narrow` uygulamasında, kod yazmadan önce **altı dosyanın tamamını** oluştur: `node <bu-skill-dizini>/scripts/memory.mjs init --project <proje-kökü>`. Komut çalıştırılamıyorsa `templates/memory/` altındaki altı şablonu aynı adlarla `.melih-motion-studio/` dizinine kopyala. Yalnızca bir dosya yazmak yetmez.
 - `audit` isteğinde hafıza dahil hiçbir dosya yazma.
+- `build` ve `redesign` işlerinde hero'ya geçmeden önce `brand-context.md` içindeki **Marka değerlendirmesi** bölümünü doldur (hedef kitle, ürün vaadi, somut kanıt, ana dönüşüm hedefi) ve `memory.mjs check --project <kök>` ile doğrula. Bilinmeyeni uydurma, "doğrulanmalı" yaz.
+- Geri bildirim kaydını oku (`memory.mjs read` özetler). Kullanıcının reddettiği yaklaşımlara dönme.
 
 ### 3. İncele ve brif yaz
 
-İnceleme adımları [references/workflow.md](references/workflow.md) dosyasında. Şunları incele: amaç, hedef kitle, ana eylem, marka dili, teknoloji yığını, mevcut bileşenler ve varlıklar.
+İnceleme adımları [references/workflow.md](references/workflow.md) dosyasında. Şunları incele: amaç, hedef kitle, rakipler, değer önerisi, ana eylem, marka dili, teknoloji yığını, mevcut bileşenler ve varlıklar.
 
 - Mevcut sitede başlangıç ekran görüntülerini al.
 - Sıfırdan projede gerçek içerikten bir taslak çıkar.
 
 Ardından [references/brief-template.md](references/brief-template.md) ile tek bir kısa brif yaz. Brifte çözümlenmiş skill yolları bulunur. Yolları [references/installed-paths.md](references/installed-paths.md) dosyasından al.
 
-### 4. Yaratıcı yön (yalnızca `build` ve `redesign`)
+### 4. Creative Concept Engine (yalnızca `build`, `redesign` ve hero işleri)
 
-[references/creative-direction.md](references/creative-direction.md) dosyasını izle. Kodlamadan önce üç farklı konsept tezi (A, B, C) belirle. Ajanlar bu tezleri doldurur. Sen birleştirip puanlarsın, birini gerekçesiyle seçersin.
+[references/creative-concept-engine.md](references/creative-concept-engine.md) dosyasını izle; yaratıcı ilkeler [references/creative-direction.md](references/creative-direction.md) dosyasında. `narrow` ve `audit` işlerinde bu adımı atla.
+
+1. `node <bu-skill-dizini>/scripts/concepts.mjs init --project <kök> --kind build|redesign|hero`
+2. Markayı, hedef kitleyi, en az iki rakibi ve değer önerisini analiz et. Birbirinden gerçekten farklı **en az üç** konsept tezi yaz (metaforuyla).
+3. İki direktörü Mod B ile aynı turda başlat (adım 5). Her biri konsept alanlarını doldurur ve her konsepti bağımsız olarak altı kriterde puanlar: özgünlük, marka uyumu, görsel kalite, hikâye anlatımı, kullanılabilirlik, performans.
+4. En yüksek puanlı konsepti gerekçesiyle seç. Seçilen konsept için art direction, storyboard ve animasyon koreografisini yaz.
+5. `concepts.mjs check` hatasız geçene kadar düzelt, sonra `concepts.mjs commit`. Betik başka projede kullanılmış hero düzeni, palet, teknik ve kompozisyon birleşimlerini ve reddedilen konseptleri engeller.
+
+Bu adım bitmeden uygulamaya geçme.
 
 ### 5. İki ajanı aynı turda başlat
 
@@ -96,19 +106,22 @@ Kullanıcı aksini istemedikçe tam iki gerçek alt ajanı **aynı mesajda** ba�
 [references/visual-qc.md](references/visual-qc.md) dosyasını izle.
 
 - `scripts/capture.mjs` ile 360, 390, 768, 1024, 1440 ve 1920 px genişlikte çekim yap. Animasyonu %0, %25, %50, %75 ve %100 fazlarında çek.
-- İkinci değerlendirmeyi aynı iki alt ajandan iste. Üçüncü bir ajan açma.
+- Faz görüntüsü ancak piksel farkıyla kanıtlanırsa doğrulanmış sayılır; çekim geri sarma, yarıda kesme ve `--perf` ile masaüstü + CPU kısıtlı 390 px mobil profili de ölçer.
+- İkinci değerlendirmeyi aynı iki alt ajandan iste ("Mod: C"). Üçüncü bir ajan açma. Direktörler teknik bulguların yanında yaratıcı kaliteyi Awwwards ölçütleriyle 1–10 puanlar.
+- `concepts.mjs gate --manifest … --scores … --record` ile kalite kapısını çalıştır. **Teknik testlerin geçmesi görsel kalite sayılmaz:** kapı teknik ve yaratıcı kalite birlikte geçince açılır.
 - Kritik ve önemli sorunları düzelt, sonra yeniden çek. En fazla 3 döngü yap.
 - Performansı [references/performance-budget.md](references/performance-budget.md) dosyasına göre ölç (`scripts/perf.mjs`). Laboratuvar ve saha verisini ayır.
 - Varsa lint, tip kontrolü, testler ve üretim derlemesini çalıştır.
 
 ### 8. Teslim ve hafıza güncellemesi
 
-- Neyin değiştiğini, hangi testlerin çalıştığını ve hangilerinin çalışmadığını yaz.
+- Neyin değiştiğini, seçilen konsepti, hangi testlerin çalıştığını ve hangilerinin çalışmadığını, QC kapısının sonucunu yaz.
 - Ölçülmeyen bir değeri başarılı gösterme.
+- Kullanıcı bir tasarımı kabul eder, reddeder veya revize ettirirse kaydet: `memory.mjs feedback --project <kök> --outcome kabul|ret|revize --subject … --reason … [--evidence <ekran görüntüsü>] [--metric …] [--concept <id>]`. Sonraki konsept turları bu kaydı kullanır.
 - Hafızayı güncelle (`audit` hariç):
-  - `design-decisions.md`: seçilen konsept, gerekçe, elenen konseptler, beğenilen ve reddedilen yaklaşımlar.
+  - `design-decisions.md`: seçilen konsept, gerekçe, elenen konseptler, beğenilen ve reddedilen yaklaşımlar, geri bildirim kaydı.
   - `design-system.md`: renk, tipografi, grid, spacing, radius, component token'ları.
   - `motion-system.md`: süreler, easing, hareket ilkeleri.
-  - `brand-context.md`: marka karakteri, hedef kitle, ana mesaj.
+  - `brand-context.md`: marka değerlendirmesi, marka karakteri, hedef kitle, ana mesaj.
   - `references.md`: incelenen referanslar ve konsept kartları.
-  - `audit-report.md`: QC bulguları ve performans değerleri.
+  - `audit-report.md`: QC bulguları, kalite kapısı sonucu (teknik + yaratıcı) ve masaüstü/mobil performans değerleri.

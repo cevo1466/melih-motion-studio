@@ -4,7 +4,8 @@ import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import * as path from 'node:path';
 import { tmp } from './helpers/fixtures.js';
-import { agentChecks, evaluate } from '../scripts/e2e-agents.mjs';
+import { agentChecks, evaluate, secondRounds, claudeSpawns, finalText, FULL, SCENARIOS } from '../scripts/e2e-agents.mjs';
+import { validRun } from './helpers/concept-fixture.js';
 
 const pair = { spawns: 2, parallel: true };
 const passed = (result) => result.checks.every(([, ok]) => ok);
@@ -107,4 +108,93 @@ test('Hafıza tek başına site değişikliği sayılmaz, altı doğru ve dolu d
   assert.equal(check().pass, false);
   writeFileSync(path.join(mem, 'audit-report.md'), 'Rapor');
   assert.ok(check().pass);
+});
+
+const send = (to, t, message = 'Mod: C — manifest: qc/manifest.json') => ({ t, e: { type: 'assistant', message: { id: 'm' + t, content: [
+  { type: 'tool_use', name: 'SendMessage', id: 's' + t + to, input: { to, message } },
+] } } });
+
+test('Claude: ikinci QC aynı ajanlara SendMessage ile "Mod: C" gönderilince geçer; ilk tur bitmeden veya Mod: C olmadan geçmez', () => {
+  const expect = { ...pair, secondQc: true };
+  const qc = (log) => claude(log.sort((a, b) => a.t - b.t), 0, expect).checks.find(([n]) => n.startsWith('ikinci QC'));
+  assert.equal(qc([...events()])[1], false);
+  assert.equal(qc([...events(), send('design-director', 15), send('motion-director', 16)])[1], true);
+  assert.equal(qc([...events(), send('design-director', 5), send('motion-director', 16)])[1], false, 'ilk tur bitmeden');
+  assert.equal(qc([...events(), send('design-director', 15, 'tekrar bak'), send('motion-director', 16)])[1], false, 'Mod: C yok');
+});
+
+test('Claude: "Mod: C" ile yeniden başlatma ikinci QC sayılır ama ilk tur ajan sayısını artırmaz', () => {
+  const respawn = (role, t) => [
+    { t, e: { type: 'assistant', message: { id: 'r' + t, content: [{ type: 'tool_use', name: 'Agent', id: 'r' + role, input: { subagent_type: role, prompt: 'Mod: C (ikinci değerlendirme)' } }] } } },
+    { t: t + 1, e: { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r' + role, content: role + ' QC raporu' }] } } },
+  ];
+  const log = [...events(), ...respawn('design-director', 15), ...respawn('motion-director', 17)].sort((a, b) => a.t - b.t);
+  const r = claude(log, 0, { ...pair, secondQc: true });
+  assert.ok(passed(r), JSON.stringify(r.checks));
+  const rounds = secondRounds('claude', log, claudeSpawns(log));
+  assert.equal(rounds['design-director'].via, 'yeniden başlatma');
+});
+
+test('Codex: ikinci QC aynı alt oturuma send_input ile Mod: C gönderilince geçer', () => {
+  const spawns = [{ role: 'design-director', thread: 'one', parentT: 2, start: 0, end: 10 }, { role: 'motion-director', thread: 'two', parentT: 3, start: 0, end: 10 }];
+  const input = (thread, t, prompt = 'Mod: C') => ({ t, e: { type: 'item.completed', item: { type: 'collab_tool_call', tool: 'send_input', receiver_thread_ids: [thread], prompt, status: 'completed' } } });
+  assert.deepEqual(Object.keys(secondRounds('codex', [input('one', 9), input('two', 9)], spawns)), ['design-director', 'motion-director']);
+  assert.deepEqual(Object.keys(secondRounds('codex', [input('one', 9, 'devam'), input('two', 1)], spawns)), []);
+});
+
+function fullRepo(t) {
+  const repo = tmp();
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  return repo;
+}
+const writeMem = (repo, name, text) => {
+  mkdirSync(path.join(repo, '.melih-motion-studio'), { recursive: true });
+  writeFileSync(path.join(repo, '.melih-motion-studio', name), text);
+};
+
+test('Tam akış denetimleri: marka değerlendirmesi, konsept motoru, QC çekimi, QC kapısı ve teslim raporu', (t) => {
+  const repo = fullRepo(t);
+  const report = { t: 30, e: { type: 'result', subtype: 'success', is_error: false, result: 'Teslim: index.html ve styles.css değişti. Seçilen konsept A. Testler: capture.mjs 6 genişlik. QC kapısı geçti. '.repeat(3) } };
+  const x = { brand: true, concepts: true, qcCapture: true, secondQc: true, delivery: true };
+  const run = () => evaluate({ expect: x }, 'claude', { events: [success, report], code: 0 }, repo);
+  const names = (r) => Object.fromEntries(r.checks.map(([n, ok]) => [n, ok]));
+  let r = names(run());
+  assert.equal(r['marka değerlendirmesi dolu'], false);
+  assert.equal(r['konsept motoru: analiz, ≥3 konsept, bağımsız puan, seçim, storyboard'], false);
+  assert.equal(r['QC çekimi (faz doğrulamalı manifest)'], false);
+  assert.equal(r['teslim raporu'], true);
+
+  for (const f of ['design-system', 'motion-system', 'design-decisions', 'references', 'audit-report']) writeMem(repo, f + '.md', 'dolu');
+  writeMem(repo, 'brand-context.md', '- Hedef kitle: ebeveynler\n- Ürün vaadi: 2 dakikada menü\n- Somut kanıt: doğrulanmalı\n- Ana dönüşüm hedefi: deneme başlatma\n');
+  const done = validRun();
+  done.qc = [{ pass: true, technical: { pass: true }, creative: { weighted: { 'design-director': 8, 'motion-director': 7.5 } } }];
+  writeMem(repo, 'concepts.json', JSON.stringify({ runs: [done] }));
+  mkdirSync(path.join(repo, '.melih-motion-studio', 'screens', 'qc-1'), { recursive: true });
+  writeMem(repo, 'screens/qc-1/manifest.json', JSON.stringify({ shots: [{ kind: 'phase' }], motion: { 390: {} } }));
+  r = names(run());
+  for (const k of ['marka değerlendirmesi dolu', 'konsept motoru: analiz, ≥3 konsept, bağımsız puan, seçim, storyboard', 'QC kapısı kaydedildi (teknik + yaratıcı)', 'QC çekimi (faz doğrulamalı manifest)']) assert.equal(r[k], true, k);
+
+  const thin = { t: 30, e: { ...report.e, result: 'Bitti.' } };
+  assert.equal(names(evaluate({ expect: x }, 'claude', { events: [success, thin], code: 0 }, repo))['teslim raporu'], false);
+  writeMem(repo, 'screens/qc-1/manifest.json', JSON.stringify({ shots: [{ kind: 'phase', verified: true }] }));
+  assert.equal(names(run())['QC çekimi (faz doğrulamalı manifest)'], false, 'eski manifest (motion yok) yetmez');
+});
+
+test('Dar kapsamda konsept motoru çalışmamalı; A1/B1 tam akış, A3 konseptsiz senaryodur', (t) => {
+  const repo = fullRepo(t);
+  const check = () => evaluate({ expect: { concepts: false } }, 'claude', { events: [success], code: 0 }, repo).checks.at(-1);
+  assert.equal(check()[1], true);
+  writeMem(repo, 'concepts.draft.json', '{}');
+  assert.equal(check()[1], false);
+  const byId = Object.fromEntries(SCENARIOS.map((s) => [s.id, s.expect]));
+  assert.equal(byId.A1, FULL);
+  assert.equal(byId.B1, FULL);
+  assert.equal(byId.A3.concepts, false);
+  for (const k of ['spawns', 'memory', 'brand', 'concepts', 'qcCapture', 'secondQc', 'delivery']) assert.ok(FULL[k], k);
+});
+
+test('finalText: Claude sonucu ve Codex son ajan mesajı', () => {
+  assert.equal(finalText('claude', [{ e: { type: 'result', result: 'rapor' } }]), 'rapor');
+  assert.equal(finalText('codex', [{ e: { type: 'item.completed', item: { type: 'agent_message', text: 'ilk' } } }, { e: { type: 'item.completed', item: { type: 'agent_message', text: 'son' } } }]), 'son');
 });

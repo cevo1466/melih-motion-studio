@@ -5,16 +5,17 @@
 | Tür | Ne zaman | Ajanlar | Dosya yazma | Hero / konsept |
 | --- | --- | --- | --- | --- |
 | `audit` | "değerlendir", "incele", "denetle", "sadece bak", "rapor ver" | 2 (paralel) | **Hayır**, hafıza dahil | Hayır |
-| `build` | Sıfırdan site veya sayfa | 2 | Evet | 3 konsept + özgün animasyonlu hero |
-| `redesign` | "ana sayfamı yenile", "baştan tasarla", tam sayfa yenileme | 2 | Evet | 3 konsept + hero |
-| `narrow` | Tek bileşen, tek hata, tek bölüm | 2 (yalnızca o alan için) | Yalnızca o alan | **Hayır** |
+| `build` | Sıfırdan site veya sayfa | 2 | Evet | Creative Concept Engine (≥3 konsept) + özgün animasyonlu hero |
+| `redesign` | "ana sayfamı yenile", "baştan tasarla", tam sayfa yenileme; "hero'yu yeniden tasarla" (yalnızca hero) | 2 | Evet | Creative Concept Engine (≥3 konsept) + hero |
+| `narrow` | Tek bileşen, tek hata, tek bölüm; hero içindeki bir düzeltme ("hero'daki buton taşıyor") | 2 (yalnızca o alan için) | Yalnızca o alan | **Hayır**, konsept motoru çalışmaz |
 | `non-trigger` | Backend, sunucu, DNS, SMTP, veritabanı, CI, dokümantasyon, tasarımla ilgisiz bakım | 0 | Normal görev | — |
 
 ## Karar örnekleri
 
 - "Ana sayfamı yenile. İlk ekranda ürünün ne işe yaradığı anlaşılsın." → `redesign`. İki ajan aynı turda başlar, üç konsept üretilir, hero yeniden tasarlanır, kod yazılır.
 - "Sadece tasarımı değerlendir" → `audit`. İki ajan başlar ama hiçbir dosya değişmez, `.melih-motion-studio/` de oluşturulmaz. Rapor sohbette verilir ve kaydetme teklif edilir.
-- "Mobil menüdeki taşmayı düzelt" → `narrow`. Yalnızca mobil menü incelenir ve düzeltilir. Yeni hero üretilmez, başka bölüm yeniden tasarlanmaz.
+- "Mobil menüdeki taşmayı düzelt" → `narrow`. Yalnızca mobil menü incelenir ve düzeltilir. Yeni hero üretilmez, başka bölüm yeniden tasarlanmaz, Creative Concept Engine çalışmaz.
+- "Hero bölümünü yeniden tasarla" → `redesign`, kapsam yalnızca hero. Konsept motoru `--kind hero` ile çalışır; hero dışı bölümlere dokunulmaz.
 - "SMTP ayarını düzelt" → `non-trigger`. Bu skill ve ajanlar kullanılmaz.
 - "Ana sayfamı yenile ama animasyon ekleme" → `redesign` + hareket yasağı. motion-director yalnızca mevcut hareketin erişilebilirlik ve performans risklerini raporlar. Yeni hareket, GSAP veya keyframe eklenmez.
 - "Tek ajanla çalış: hero'yu yenile" → ajan dağıtılmaz. İki rolün kontrol listelerini sırayla kendin uygularsın ve bunu raporda belirtirsin.

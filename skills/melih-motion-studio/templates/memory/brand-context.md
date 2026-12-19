@@ -2,6 +2,14 @@
 
 > Bu dosya Melih Motion Studio proje hafızasının parçasıdır. Yalnızca bu projeye aittir.
 
+## Marka değerlendirmesi
+Hero ve konsept çalışmasından önce doldurulur (`memory.mjs check` boş alanları reddeder). Bilinmeyen bilgi uydurulmaz, "doğrulanmalı" yazılır.
+- Hedef kitle:
+- Ürün vaadi:
+- Somut kanıt (kaynakla):
+- Ana dönüşüm hedefi (ölçütüyle):
+- Rakipler ve farkımız:
+
 ## Marka karakteri
 - Üç sıfat:
 - Ses tonu:

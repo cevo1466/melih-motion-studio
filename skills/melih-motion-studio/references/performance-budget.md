@@ -11,7 +11,17 @@ Uygun projelerde (pazarlama sitesi, landing page, ürün sayfası) şu hedefleri
 | LCP | ≤ 2.5 s | Lab ve saha |
 | CLS | ≤ 0.1 | Lab ve saha |
 | INP | ≤ 200 ms | **Yalnızca saha** (CrUX/RUM) |
-| Kare hızı | Uygun cihazlarda 60 FPS hedefi | `capture.mjs --fps` (lab) |
+| Kare hızı | Uygun cihazlarda 60 FPS hedefi | `capture.mjs --perf` (lab) |
+
+### Kaydırma sırasında kare ve uzun görev bütçesi (`capture.mjs --perf`, lab)
+
+| Profil | Koşul | Ortalama FPS | p5 FPS | Düşen kare | En uzun görev | Engelleme (>50 ms kısımlar) |
+| --- | --- | --- | --- | --- | --- | --- |
+| desktop | 1440 px, kısıtsız | ≥ 55 | ≥ 45 | ≤ %5 | ≤ 100 ms | ≤ 100 ms |
+| mobile | 390 px, dokunmatik, DPR 2, CPU 4× | ≥ 50 | ≥ 30 | ≤ %10 | ≤ 200 ms | ≤ 200 ms |
+| low-end (`--low-end`) | 360 px, DPR 2, CPU 6× | ≥ 40 | ≥ 24 | ≤ %20 | ≤ 300 ms | ≤ 400 ms |
+
+Yalnızca 1440 px ölçümü yeterli değildir; mobil profil her zaman raporlanır. CPU kısıtlaması uygulanamazsa manifest bunu `throttled: false` ile belirtir ve sonuç kısıtlı ölçüm sayılmaz. Bu değerler laboratuvar tahminidir; gerçek cihaz ve saha verisinin yerine geçmez.
 
 ## Ölçüm
 

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kesilince başa zıplayan animasyon</title>
+<style>
+  body { margin: 0; font-family: sans-serif; }
+  .hero { height: 400px; position: relative; background: #fff; overflow: hidden; }
+  .box { position: absolute; top: 100px; left: 0; width: 120px; height: 120px; background: #11e; }
+</style></head>
+<body>
+  <section class="hero"><h1>Zıplayan kutu</h1><div class="box"></div></section>
+  <script>
+    const box = document.querySelector('.box');
+    const place = (p) => { box.style.transform = `translateX(${Math.round(p * 240)}px)`; window.__p = p; };
+    window.__mmsSeek = (p) => place(p);
+    window.__mmsScene = () => (window.__p >= 1 ? 'reveal' : window.__p > 0 ? 'build' : 'intro');
+    // Hatalı kesme davranışı: tersine çevrilince kaldığı yerden değil, baştan başlıyor.
+    window.__mmsInterrupt = async () => place(0);
+  </script>
+</body></html>

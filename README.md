@@ -140,12 +140,20 @@ Kuralı kurmadıysanız (`--no-rules`) skill'i doğrudan çağırabilirsiniz:
 ## Skill neler yapar
 
 - **Proje tasarım hafızası** (`.melih-motion-studio/`): Marka, tasarım sistemi, hareket sistemi, kararlar, referanslar ve denetim raporu projeye özel tutulur, sonraki görevlerde okunur. Bilgi projeler arasında taşınmaz.
-- **Yaratıcı yön**: Yeni site ve kapsamlı redesign işlerinde kodlamadan önce üç konsept üretilir. Biri puanlanarak gerekçesiyle seçilir.
+  - Hero'dan önce zorunlu **marka değerlendirmesi** yapılır: hedef kitle, ürün vaadi, somut kanıt ve ana dönüşüm hedefi. `memory.mjs check` boş alanı reddeder.
+  - **Ölçülebilir geri bildirim:** Kabul, ret ve revize kararları nedeni, kanıt ekran görüntüsü ve ölçümüyle kaydedilir (`memory.mjs feedback`). Reddedilen konseptler sonraki turlarda engellenir.
+- **Creative Concept Engine** ([ayrıntı](skills/melih-motion-studio/references/creative-concept-engine.md)): Yeni site, kapsamlı redesign ve hero işlerinde kodlamadan önce çalışır. Dar kapsamlı düzeltmelerde çalışmaz.
+  - Ana ajan markayı, kitleyi, rakipleri ve değer önerisini analiz eder, en az üç gerçekten farklı konsept yazar.
+  - İki direktör konseptleri bağımsız olarak altı kriterde puanlar: özgünlük, marka uyumu, görsel kalite, hikâye anlatımı, kullanılabilirlik, performans.
+  - En güçlü konsept gerekçesiyle seçilir; art direction, storyboard ve animasyon koreografisi yazılır.
+  - `scripts/concepts.mjs` her adımı denetler. Projeler arası parmak izi defteri aynı hero düzeni, palet, teknik ve kompozisyonun tekrarını engeller. Deftere marka içeriği yazılmaz.
 - **Gelişmiş hareket sistemi**: 14 teknoloji için seçim rehberi ve 17 teknik kartı vardır (scroll storytelling, text reveal, clip-path, WebGL distortion ve diğerleri). En az bağımlılık ilkesi uygulanır.
 - **Tasarım ve hareket ölçütleri**: design-director unslop, design-taste-frontend, impeccable, ui-ux-pro-max ve [hallmark](https://github.com/Nutlope/hallmark) ile çalışır. motion-director GSAP skill'lerinin yanında [Emil Kowalski'nin skill'lerinden](https://github.com/emilkowalski/skills) altısını kullanır: emil-design-eng, animate, choreograph, animation-performance, interrupt-ui, review-animations. Tam liste ve sabit commit'ler: [`THIRD_PARTY.md`](THIRD_PARTY.md).
 - **Görsel kalite kontrolü**:
   - 360, 390, 768, 1024, 1440 ve 1920 px genişliklerde, animasyonun %0, %25, %50, %75 ve %100 fazlarında ekran görüntüsü alınır.
-  - Aynı iki ajandan ikinci değerlendirme istenir.
+  - Bir faz ancak komşu fazlarla piksel farkı varsa doğrulanmış sayılır. Değişen bölge, beklenen sahne durumu (`--expect`), geri sarma ve yarıda kesme otomatik denetlenir.
+  - Performans masaüstünde ve 390 px, CPU 4× kısıtlı mobil profilde ölçülür: FPS, düşen kare, uzun görevler (`--perf`, isteğe bağlı `--low-end`).
+  - Aynı iki ajandan ikinci değerlendirme istenir. Teknik testlerin geçmesi yetmez: kalite kapısı (`concepts.mjs gate`) Awwwards ölçütleriyle yaratıcı puan ve konsepte sadakat de ister.
   - En fazla üç düzeltme döngüsü yapılır.
 - **Performans bütçesi**: Lighthouse hedefleri ≥ 90/95/95/95, LCP ≤ 2,5 s, CLS ≤ 0,1, INP ≤ 200 ms (yalnızca saha verisinden). Laboratuvar ve saha ölçümleri ayrı raporlanır. Ölçülmeyen değer başarılı sayılmaz.
 
