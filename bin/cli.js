@@ -23,7 +23,7 @@ Seçenekler:
   --agent <claude|codex|both>   Hedef araç (varsayılan: both)
   --dry-run               Hedef dosyaları ve değişiklikleri gösterir, hiçbir şey yazmaz
   --no-rules              Kalıcı kuralı yazmaz (yalnızca skill + roller)
-  --with-react            React/Next.js için gsap-react'i de kurar (16 skill)
+  --with-react            React/Next.js için gsap-react'i de kurar (23 skill)
   --json                  Makine tarafından okunabilir çıktı
   -h, --help              Bu yardım
   -v, --version           Sürüm
@@ -141,14 +141,23 @@ async function main() {
   usage(`Bilinmeyen komut: ${cmd}`);
 }
 
+// macOS'ta pipe'a yazım asenkrondur; process.exit() bekleyen çıktıyı keser.
+// Çıkmadan önce stdout ve stderr'in boşalmasını bekle.
+const flush = (stream) => new Promise((resolve) => stream.write('', resolve));
+const exitAfterFlush = async (code) => {
+  process.exitCode = code;
+  await Promise.all([flush(process.stdout), flush(process.stderr)]);
+  process.exit(code);
+};
+
 main().then(
-  (code) => process.exit(code ?? 0),
+  (code) => exitAfterFlush(code ?? 0),
   (err) => {
     if (err instanceof LockedError) {
       console.error(err.message);
-      process.exit(75);
+      return exitAfterFlush(75);
     }
     console.error(`Hata: ${err.message}`);
-    process.exit(1);
+    return exitAfterFlush(1);
   },
 );
