@@ -12,16 +12,16 @@ import { makeFixtureSources } from './helpers/fixtures.js';
 const count = (s, sub) => s.split(sub).length - 1;
 const skillDirs = (d) => (existsSync(d) ? readdirSync(d).filter((e) => existsSync(path.join(d, e, 'SKILL.md'))) : []);
 
-test('temiz global kurulum: araç başına 15 skill + 2 rol, tek blok, doğru yollar', async () => {
+test('temiz global kurulum: araç başına 22 skill + 2 rol, tek blok, doğru yollar', async () => {
   const e = await makeEnv();
   const r = await e.install();
   assert.equal(r.ok, true, JSON.stringify(r.targets.map((t) => [t.tool, t.rule, t.warnings])));
   const [c, x] = r.targets;
-  assert.equal(c.counts.skills, 15);
-  assert.equal(x.counts.skills, 15);
+  assert.equal(c.counts.skills, 22);
+  assert.equal(x.counts.skills, 22);
   assert.equal(c.counts.agents, 2);
-  assert.equal(skillDirs(path.join(e.home, '.claude', 'skills')).length, 15);
-  assert.equal(skillDirs(path.join(e.home, '.agents', 'skills')).length, 15);
+  assert.equal(skillDirs(path.join(e.home, '.claude', 'skills')).length, 22);
+  assert.equal(skillDirs(path.join(e.home, '.agents', 'skills')).length, 22);
   assert.ok(existsSync(path.join(e.home, '.claude', 'agents', 'design-director.md')));
   assert.ok(existsSync(path.join(e.home, '.codex', 'agents', 'motion-director.toml')));
   const claudeMd = readFileSync(path.join(e.home, '.claude', 'CLAUDE.md'), 'utf8');
@@ -44,10 +44,10 @@ test('temiz global kurulum: araç başına 15 skill + 2 rol, tek blok, doğru yo
   assert.equal(d.ok, true, JSON.stringify(d.targets.map((t) => t.problems)));
 });
 
-test('--with-react: 16 skill', async () => {
+test('--with-react: 23 skill', async () => {
   const e = await makeEnv();
   const r = await e.install({ withReact: true, agents: ['claude'] });
-  assert.equal(r.targets[0].counts.skills, 16);
+  assert.equal(r.targets[0].counts.skills, 23);
   assert.ok(existsSync(path.join(e.home, '.claude', 'skills', 'gsap-react', 'SKILL.md')));
   assert.ok(readFileSync(path.join(e.home, '.claude', 'agents', 'motion-director.md'), 'utf8').includes('gsap-react/SKILL.md'));
 });
@@ -176,7 +176,7 @@ test('--no-rules kural dosyasına dokunmaz', async () => {
   assert.equal(r.targets[0].rule.action, 'skipped-no-rules');
   assert.ok(!existsSync(path.join(e.home, '.claude', 'CLAUDE.md')));
   assert.ok(!existsSync(path.join(e.home, '.codex', 'AGENTS.md')));
-  assert.equal(r.targets[0].counts.skills, 15);
+  assert.equal(r.targets[0].counts.skills, 22);
 });
 
 test('izinli kök dışını gösteren CLAUDE.md symlinki: kurulum geri alınır', async () => {

@@ -84,7 +84,7 @@ test('update: yeni pin içeriği gelir, blok tek kalır', async () => {
   const v2 = await makeFixtureSources(d2, { version: 'v2' });
   const r = await runInstall({ mode: 'update', agents: ['codex'], home: e.home, cwd: e.home, env: {}, manifestPath: v2.manifestPath, gitBase: v2.gitBase, cacheDir: path.join(d2, 'c') });
   assert.equal(r.ok, true);
-  assert.equal(r.targets[0].skills.upgraded.length, 14);
+  assert.equal(r.targets[0].skills.upgraded.length, 21);
   assert.ok(readFileSync(path.join(e.home, '.agents', 'skills', 'unslop', 'references', 'helper.md'), 'utf8').includes('v2'));
   assert.equal(count(readFileSync(path.join(e.home, '.codex', 'AGENTS.md'), 'utf8'), BEGIN), 1);
   const doc = await runDoctor({ agents: ['codex'], home: e.home, cwd: e.home, env: {}, manifestPath: v2.manifestPath });

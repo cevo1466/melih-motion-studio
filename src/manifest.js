@@ -19,6 +19,13 @@ export const REQUIRED_SKILLS = [
   'gsap-utils',
   'gsap-frameworks',
   'gsap-framer-scroll-animation',
+  'hallmark',
+  'emil-design-eng',
+  'animate',
+  'choreograph',
+  'animation-performance',
+  'interrupt-ui',
+  'review-animations',
 ];
 export const MAIN_SKILL = 'melih-motion-studio';
 export const ROLES = ['design-director', 'motion-director'];

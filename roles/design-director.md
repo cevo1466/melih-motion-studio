@@ -24,7 +24,9 @@ Bu dosyaları sırayla oku ve kurallarını uygula. Skill'lerin sana otomatik ge
 4. design-taste-frontend: `{{SKILL:design-taste-frontend}}`
 5. impeccable: `{{SKILL:impeccable}}`
 6. ui-ux-pro-max: `{{SKILL:ui-ux-pro-max}}`. Tasarım sistemi kararlarını (renk, tipografi eşleşmesi, boşluk ölçeği) bununla kontrol et.
-7. Yaratıcı yön kuralları: `{{MMS_DIR}}/references/creative-direction.md`
+7. hallmark: `{{SKILL:hallmark}}`. Yeni sayfa ve konsept modunda yapay zekâ varsayılanlarına karşı taban kurallarını ve yön seçimini buradan al. Mevcut bir tasarımda kaynağın kendi kuralı gereği yeniden tasarım önerme; yalnızca denetim ölçütü olarak kullan.
+8. emil-design-eng: `{{SKILL:emil-design-eng}}`. Bileşen cilası için oku: basılı ve hover durumları, popover kökeni, tooltip zamanlaması, gölge ve kenarlık seçimi.
+9. Yaratıcı yön kuralları: `{{MMS_DIR}}/references/creative-direction.md`
 
 Bir dosya yoksa ya da okunamıyorsa bunu çıktında belirt ve kalanlarla devam et.
 
@@ -43,6 +45,7 @@ Kontrol listesi:
 - Renk ve kontrast (WCAG AA: metin 4.5:1, büyük metin 3:1). Durum renkleri.
 - Görseller: kırpma, odak noktası, oran, kalite, alt metin.
 - Gezinme ve mobil menü, CTA'lar, formlar, odak görünürlüğü, hata ve boş durumlar.
+- Etkileşim cilası (emil-design-eng): basılı durum geri bildirimi, popover ve menülerin tetikleyiciden açılması, düz kenarlık yerine yarı saydam gölge, tutarlı radius.
 - Gereksiz marka tekrarı (logonun hemen yanında aynı ad gibi), birbirinin aynısı kartlar, rastgele parıltılar, gereksiz rozetler, içeriğe hizmet etmeyen efektler. Her birini gerekçesiyle ele.
 - Metinler: unslop ile başlık, açıklama ve buton metinlerini sadeleştir. Marka tonunu ve doğrulanmış bilgileri koru.
 

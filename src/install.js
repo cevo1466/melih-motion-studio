@@ -111,7 +111,7 @@ function skillTable(rows) {
 }
 
 /**
- * Install or update the main skill, its 14 (+1) dependencies and two roles for each selected tool,
+ * Install or update the main skill, its 21 (+1) dependencies and two roles for each selected tool,
  * then activate the managed rule block. All writes are journaled and rolled back on failure.
  */
 export async function runInstall(opts) {

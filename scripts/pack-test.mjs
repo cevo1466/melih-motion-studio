@@ -41,7 +41,7 @@ const r = spawnSync('npx', ['--yes', '--package', tgz, 'melih-motion-studio', 'i
 if (r.status !== 0) fail(`npx install çıkış ${r.status}\n${r.stderr}\n${r.stdout}`);
 const rep = JSON.parse(r.stdout);
 const summary = rep.targets.map((t) => `${t.tool} ${t.counts.skills}/${t.counts.agents}`).join(', ');
-for (const t of rep.targets) if (t.counts.skills !== 15 || t.counts.agents !== 2) fail(`beklenmeyen sayılar: ${summary}`);
+for (const t of rep.targets) if (t.counts.skills !== 22 || t.counts.agents !== 2) fail(`beklenmeyen sayılar: ${summary}`);
 const npxCache = path.join(work, 'npm-cache', '_npx');
 const ruleFiles = [path.join(home, '.claude', 'CLAUDE.md'), path.join(home, '.codex', 'AGENTS.md')];
 for (const f of ruleFiles) {

@@ -3,22 +3,23 @@ import assert from 'node:assert/strict';
 import { loadManifest, validateManifest, selectSkills, REQUIRED_SKILLS } from '../src/manifest.js';
 import { parseFrontmatter, validateSkillFrontmatter } from '../src/frontmatter.js';
 
-const SPEC_14 = ['find-skills', 'ui-ux-pro-max', 'design-taste-frontend', 'unslop', 'using-superpowers', 'impeccable',
+const SPEC_21 = ['find-skills', 'ui-ux-pro-max', 'design-taste-frontend', 'unslop', 'using-superpowers', 'impeccable',
   'gsap-core', 'gsap-scrolltrigger', 'gsap-timeline', 'gsap-performance', 'gsap-plugins', 'gsap-utils', 'gsap-frameworks',
-  'gsap-framer-scroll-animation'];
+  'gsap-framer-scroll-animation', 'hallmark', 'emil-design-eng', 'animate', 'choreograph', 'animation-performance',
+  'interrupt-ui', 'review-animations'];
 
 test('gerçek manifest geçerli', () => {
   assert.deepEqual(validateManifest(loadManifest()), []);
 });
 
-test('zorunlu 14 skill, react ile 15', () => {
+test('zorunlu 21 skill, react ile 22', () => {
   const m = loadManifest();
   const base = selectSkills(m, { withReact: false });
-  assert.equal(base.length, 14);
-  assert.deepEqual(new Set(base.map((s) => s.name)), new Set(SPEC_14));
-  assert.deepEqual(new Set(REQUIRED_SKILLS), new Set(SPEC_14));
+  assert.equal(base.length, 21);
+  assert.deepEqual(new Set(base.map((s) => s.name)), new Set(SPEC_21));
+  assert.deepEqual(new Set(REQUIRED_SKILLS), new Set(SPEC_21));
   const react = selectSkills(m, { withReact: true });
-  assert.equal(react.length, 15);
+  assert.equal(react.length, 22);
   assert.ok(react.some((s) => s.name === 'gsap-react'));
 });
 

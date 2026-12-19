@@ -41,7 +41,7 @@ test('install --global --agent both başka bir cwd\'den çalışır, yeni oturum
   assert.equal(d.status, 0, d.stdout);
   const j = JSON.parse(d.stdout);
   assert.equal(j.ok, true);
-  assert.deepEqual(j.targets.map((t) => [t.tool, t.counts.skills, t.counts.agents]), [['claude', 15, 2], ['codex', 15, 2]]);
+  assert.deepEqual(j.targets.map((t) => [t.tool, t.counts.skills, t.counts.agents]), [['claude', 22, 2], ['codex', 22, 2]]);
   const dt = await run(['doctor'], { home: r.home });
   assert.ok(dt.stdout.includes('gerçek oturum davranışı ayrıdır'));
 });

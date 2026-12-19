@@ -29,7 +29,7 @@ flowchart TD
 
 ## Kurulum
 
-Tek komut. Ana skill'i, 14 bağımlılığı, iki rolü ve kalıcı kuralı birlikte kurar:
+Tek komut. Ana skill'i, 21 bağımlılığı, iki rolü ve kalıcı kuralı birlikte kurar:
 
 ```bash
 npx --yes github:cevo1466/melih-motion-studio#main install --global --agent both
@@ -52,7 +52,7 @@ Kurulumdan sonra Claude Code veya Codex'te **yeni bir oturum açın**. Açık ot
 
 | | Claude Code | Codex |
 | --- | --- | --- |
-| Ana skill + 14 bağımlılık | `~/.claude/skills/` | `~/.agents/skills/` |
+| Ana skill + 21 bağımlılık | `~/.claude/skills/` | `~/.agents/skills/` |
 | İki rol | `~/.claude/agents/design-director.md`, `motion-director.md` | `~/.codex/agents/design-director.toml`, `motion-director.toml` |
 | Kalıcı kural | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` (dolu bir `AGENTS.override.md` varsa o) |
 | Kurulum kaydı | `~/.claude/melih-motion-studio.state.json` | `~/.codex/melih-motion-studio.state.json` |
@@ -80,7 +80,7 @@ npx --yes github:cevo1466/melih-motion-studio#main uninstall --global --agent bo
 ```
 
 - **update**: Bağımlılıkları seçilen paket sürümünün sabitlediği commit'lere getirir. Talimat dosyalarında yalnızca yönetilen bloğu yeniler, ikinci bir blok eklemez. Elle değiştirdiğiniz dosya ve bloklara dokunmaz, bunları raporlar. Codex'te sonradan dolu bir `AGENTS.override.md` oluşturduysanız bloğu oraya taşır.
-- **doctor**: Her araç için şunları ayrı ayrı denetler: etkin kural dosyası, bloğun tekil ve güncel olup olmadığı, ana skill, 14 bağımlılığın her biri, iki rol. Bu komut yalnızca dosyaları denetler; ajanların gerçek bir oturumda başlatıldığını doğrulamaz.
+- **doctor**: Her araç için şunları ayrı ayrı denetler: etkin kural dosyası, bloğun tekil ve güncel olup olmadığı, ana skill, 21 bağımlılığın her biri, iki rol. Bu komut yalnızca dosyaları denetler; ajanların gerçek bir oturumda başlatıldığını doğrulamaz.
 - **uninstall**: Yalnızca kurucunun eklediği ve sonradan değiştirilmemiş parçaları kaldırır. Önceden var olan skill'leriniz, sonradan eklediğiniz kurallar ve değiştirdiğiniz dosyalar yerinde kalır. Kural dosyası kurulumdan önceki haline bayt düzeyinde döner.
 
 ## Kalıcı kural
@@ -142,6 +142,7 @@ Kuralı kurmadıysanız (`--no-rules`) skill'i doğrudan çağırabilirsiniz:
 - **Proje tasarım hafızası** (`.melih-motion-studio/`): Marka, tasarım sistemi, hareket sistemi, kararlar, referanslar ve denetim raporu projeye özel tutulur, sonraki görevlerde okunur. Bilgi projeler arasında taşınmaz.
 - **Yaratıcı yön**: Yeni site ve kapsamlı redesign işlerinde kodlamadan önce üç konsept üretilir. Biri puanlanarak gerekçesiyle seçilir.
 - **Gelişmiş hareket sistemi**: 14 teknoloji için seçim rehberi ve 17 teknik kartı vardır (scroll storytelling, text reveal, clip-path, WebGL distortion ve diğerleri). En az bağımlılık ilkesi uygulanır.
+- **Tasarım ve hareket ölçütleri**: design-director unslop, design-taste-frontend, impeccable, ui-ux-pro-max ve [hallmark](https://github.com/Nutlope/hallmark) ile çalışır. motion-director GSAP skill'lerinin yanında [Emil Kowalski'nin skill'lerinden](https://github.com/emilkowalski/skills) altısını kullanır: emil-design-eng, animate, choreograph, animation-performance, interrupt-ui, review-animations. Tam liste ve sabit commit'ler: [`THIRD_PARTY.md`](THIRD_PARTY.md).
 - **Görsel kalite kontrolü**:
   - 360, 390, 768, 1024, 1440 ve 1920 px genişliklerde, animasyonun %0, %25, %50, %75 ve %100 fazlarında ekran görüntüsü alınır.
   - Aynı iki ajandan ikinci değerlendirme istenir.

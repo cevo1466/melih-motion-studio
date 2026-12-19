@@ -53,10 +53,10 @@ test('Codex ajanları: geçerli TOML, read-only sandbox', async () => {
   }
 });
 
-test("design-director unslop, design-taste-frontend ve impeccable yollarını içerir", async () => {
+test("design-director unslop, design-taste-frontend, impeccable ve hallmark yollarını içerir", async () => {
   const [dd] = await loadRoles(rolesDir);
   const out = renderClaudeAgent(dd, ctx);
-  for (const n of ['unslop', 'design-taste-frontend', 'impeccable', 'ui-ux-pro-max']) assert.ok(out.includes(skillPaths[n]), n);
+  for (const n of ['unslop', 'design-taste-frontend', 'impeccable', 'ui-ux-pro-max', 'hallmark', 'emil-design-eng']) assert.ok(out.includes(skillPaths[n]), n);
   for (const n of ['Typography', 'Composition', 'Spacing', 'Visual hierarchy', 'Color harmony', 'Brand consistency', 'Responsive design', 'Accessibility', 'Originality', 'AI-generated design patterns']) assert.ok(out.includes(n), n);
 });
 
@@ -79,4 +79,10 @@ test("TOML üçlü tırnak içeren gövdeyi kaçışlar", () => {
 
 test('bilinmeyen zorunlu skill yer tutucusu hata verir', () => {
   assert.throws(() => resolvePlaceholders('{{SKILL:yok}}', { skillPaths: {}, mmsDir: '/m' }), /bilinmiyor/);
+});
+
+test('motion-director Emil Kowalski skill yollarını içerir', async () => {
+  const [, md] = await loadRoles(rolesDir);
+  const out = renderClaudeAgent(md, ctx);
+  for (const n of ['emil-design-eng', 'animate', 'choreograph', 'animation-performance', 'interrupt-ui', 'review-animations']) assert.ok(out.includes(skillPaths[n]), n);
 });

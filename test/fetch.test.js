@@ -6,17 +6,17 @@ import { makeFixtureSources, tmp } from './helpers/fixtures.js';
 import { fetchSkills, MissingSkillError, FetchError, IntegrityError } from '../src/fetch.js';
 import { selectSkills } from '../src/manifest.js';
 
-test('fixture kaynaklarından 14 skill çekilir, yardımcı dosyalar korunur, önbellek kullanılır', async () => {
+test('fixture kaynaklarından 21 skill çekilir, yardımcı dosyalar korunur, önbellek kullanılır', async () => {
   const d = tmp();
   const { gitBase, manifest } = await makeFixtureSources(d);
   const specs = selectSkills(manifest, { withReact: false });
   const logs = [];
   const res = await fetchSkills(specs, { gitBase, cacheDir: path.join(d, 'cache'), log: (m) => logs.push(m) });
-  assert.equal(res.size, 14);
+  assert.equal(res.size, 21);
   assert.ok(existsSync(path.join(res.get('unslop').claude, 'references', 'helper.md')));
   assert.notEqual(res.get('impeccable').claude, res.get('impeccable').codex);
   const fetchesBefore = logs.filter((l) => l.startsWith('git fetch')).length;
-  assert.equal(fetchesBefore, 8);
+  assert.equal(fetchesBefore, 10);
   logs.length = 0;
   await fetchSkills(specs, { gitBase, cacheDir: path.join(d, 'cache'), log: (m) => logs.push(m) });
   assert.equal(logs.filter((l) => l.startsWith('git fetch')).length, 0);

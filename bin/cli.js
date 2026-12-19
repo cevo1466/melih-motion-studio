@@ -12,7 +12,7 @@ Kullanım:
   melih-motion-studio <komut> [seçenekler]
 
 Komutlar:
-  install     Ana skill, 14 bağımlılık, iki rol ve kalıcı kuralı kurar
+  install     Ana skill, 21 bağımlılık, iki rol ve kalıcı kuralı kurar
   update      Kurulu parçaları bu paket sürümünün sabitlenmiş sürümlerine getirir
   uninstall   Yalnızca kurucunun eklediği ve değiştirilmemiş parçaları kaldırır
   doctor      Her araç için kural, skill ve rolleri ayrı ayrı denetler

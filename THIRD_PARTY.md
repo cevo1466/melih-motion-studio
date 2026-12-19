@@ -12,6 +12,8 @@ Aşağıdaki skill'ler **bu pakete dahil değildir** ve yeniden dağıtılmaz. K
 | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) | impeccable | `e27f603ee6259fd7a7bc1429b9006a1bb3f16bca` | Apache-2.0 |
 | [greensock/gsap-skills](https://github.com/greensock/gsap-skills) | gsap-core, gsap-scrolltrigger, gsap-timeline, gsap-performance, gsap-plugins, gsap-utils, gsap-frameworks | `aed9cfd3277740755f6bfc1155c7aa645403b760` | MIT |
 | [github/awesome-copilot](https://github.com/github/awesome-copilot) | gsap-framer-scroll-animation | `b90a917abab5938d6769ccc57ac4d4ef5dfc1172` | MIT |
+| [Nutlope/hallmark](https://github.com/Nutlope/hallmark) | hallmark | `04977e15f3dfd6ee4b74c887dac3eb52665d6c92` | MIT |
+| [emilkowalski/skills](https://github.com/emilkowalski/skills) | emil-design-eng, animate, choreograph, animation-performance, interrupt-ui, review-animations | `82d613b20ae1ef6e8c1951232d8f8edabf784f95` | MIT |
 | [greensock/gsap-skills](https://github.com/greensock/gsap-skills) | gsap-react | `aed9cfd3277740755f6bfc1155c7aa645403b760` | MIT |
 
 `gsap-react` yalnızca `--with-react` ile kurulur.

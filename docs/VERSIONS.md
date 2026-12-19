@@ -38,5 +38,7 @@ Doğrulama tarihi: **2026-12-18**.
 | unslop | `cursor/plugins`: `pstack/skills/unslop` |
 | ui-ux-pro-max | `nextlevelbuilder/ui-ux-pro-max-skill`: `.claude/skills/ui-ux-pro-max` |
 | impeccable | Claude için `.claude/skills/impeccable`, Codex için `.agents/skills/impeccable` (araca özgü varyantlar) |
+| hallmark | `Nutlope/hallmark`: `skills/hallmark` (yaklaşık 7 MB; açıklaması gereği mevcut bir tasarıma yalnızca adıyla istenince uygulanır) |
+| emil-design-eng, animate, choreograph, animation-performance, interrupt-ui, review-animations | `emilkowalski/skills`: `skills/<ad>`. Depodaki 23 skill'den web tasarımı ve hareketle doğrudan ilgili olan 6'sı seçildi; Swift, Expo ve Sonner'a özgü olanlar alınmadı. |
 
 Diğer skill'ler `skills/<ad>` yolundadır. Tam liste: `skills.manifest.json`.

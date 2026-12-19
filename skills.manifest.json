@@ -77,6 +77,27 @@
       "skills": [
         { "name": "gsap-framer-scroll-animation", "path": "skills/gsap-framer-scroll-animation", "contentSha256": "cc72c4641359a544fa991e13fa9c455ce03abd1f6b74e44b5da9970a42af3f53" }
       ]
+    },
+    {
+      "repo": "Nutlope/hallmark",
+      "ref": "04977e15f3dfd6ee4b74c887dac3eb52665d6c92",
+      "license": "MIT",
+      "skills": [
+        { "name": "hallmark", "path": "skills/hallmark", "contentSha256": "64b1d62efc5d5f2e31304a182214b714ca7da874d6d94bef1759fc13a5075c15" }
+      ]
+    },
+    {
+      "repo": "emilkowalski/skills",
+      "ref": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+      "license": "MIT",
+      "skills": [
+        { "name": "emil-design-eng", "path": "skills/emil-design-eng", "contentSha256": "ffc31fc1bd9815e8c1a3f63af2caa6a9ef90895540e7b664d6865cea00948b79" },
+        { "name": "animate", "path": "skills/animate", "contentSha256": "471d765c381a8fa3553fa658251c8a03ed98862fb3ae8f085999fac828a3d240" },
+        { "name": "choreograph", "path": "skills/choreograph", "contentSha256": "edb0f0312bc02daec384a54ee584303b5f88c1e2543ef1869a326a5ea765bd93" },
+        { "name": "animation-performance", "path": "skills/animation-performance", "contentSha256": "f21104fe1c1bdd9288e2482eedd6858094677e7006d47c07f8b765b8d8af5f95" },
+        { "name": "interrupt-ui", "path": "skills/interrupt-ui", "contentSha256": "a328ebfc2cf6eefd94bdd20b1d0af7bfb55a09617e75c625ca3d629e99f135f8" },
+        { "name": "review-animations", "path": "skills/review-animations", "contentSha256": "5103332cd397358c11ca561a5d660dc706aaa548c288e7c7995651a752928faf" }
+      ]
     }
   ],
   "optional": {

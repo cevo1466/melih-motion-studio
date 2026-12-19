@@ -31,7 +31,7 @@ const counts = (j) => j.targets.map((t) => `${t.tool} ${t.counts.skills}/${t.cou
 const a = run(['install', '--global', '--agent', 'both']);
 if (a.status !== 0) fail(`install ${a.status} ${a.stderr}`);
 console.log(`install: ${counts(a.json)} (${Math.round((Date.now() - t0) / 1000)} s)`);
-if (a.json.targets.some((t) => t.counts.skills !== 15 || t.counts.agents !== 2)) fail('15/2 beklendi');
+if (a.json.targets.some((t) => t.counts.skills !== 22 || t.counts.agents !== 2)) fail('22/2 beklendi');
 
 const d = run(['doctor']);
 if (d.status !== 0 || !d.json.ok) fail(`doctor: ${JSON.stringify(d.json?.targets?.map((t) => t.problems))}`);
@@ -40,7 +40,7 @@ console.log(`doctor: ok (${counts(d.json)})`);
 const b = run(['install', '--global', '--agent', 'both', '--with-react']);
 if (b.status !== 0) fail(`--with-react ${b.status}`);
 console.log(`--with-react: ${counts(b.json)}`);
-if (b.json.targets.some((t) => t.counts.skills !== 16)) fail('16 beklendi');
+if (b.json.targets.some((t) => t.counts.skills !== 23)) fail('23 beklendi');
 
 const again = run(['install', '--global', '--agent', 'both', '--with-react']);
 if (again.json.plannedOps.length !== 0) fail(`ikinci kurulum değişiklik yaptı: ${again.json.plannedOps.join(', ')}`);
