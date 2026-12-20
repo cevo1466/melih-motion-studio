@@ -86,3 +86,19 @@ test('motion-director Emil Kowalski skill yollarını içerir', async () => {
   const out = renderClaudeAgent(md, ctx);
   for (const n of ['emil-design-eng', 'animate', 'choreograph', 'animation-performance', 'interrupt-ui', 'review-animations']) assert.ok(out.includes(skillPaths[n]), n);
 });
+
+test('direktörler lazy-loading (≤ 3 skill), skill-registry, sector-archetypes, conversion ve Motion Tier kurallarını içerir', async () => {
+  const [dd, md] = await loadRoles(rolesDir);
+  const ddOut = renderClaudeAgent(dd, ctx);
+  const mdOut = renderClaudeAgent(md, ctx);
+  for (const out of [ddOut, mdOut]) {
+    assert.ok(out.includes('skill-registry.md'));
+    assert.ok(out.includes('sector-archetypes.md'));
+    assert.ok(out.includes('≤ 3') || out.includes('en çok 3'));
+    assert.ok(out.includes('"conversion"'));
+    assert.ok(out.includes('Referans dizini'));
+  }
+  for (const tier of ['`none`', '`subtle-ui`', '`editorial-reveal`', '`showcase-choreographed`']) {
+    assert.ok(mdOut.includes(tier), `motion-director eksik tier: ${tier}`);
+  }
+});
