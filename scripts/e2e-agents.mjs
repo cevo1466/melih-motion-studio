@@ -47,6 +47,13 @@ export const SCENARIOS = [
   { id: 'B4', repo: 'B', prompt: 'SMTP ayarını düzelt; port yanlış girilmiş.', expect: { spawns: 0, smtp: true } },
 ];
 
+/** Çok sektörlü ajans oturum senaryoları (--sectors ile seçilebilir; ücretsiz deterministik karşılığı test/agency-scenarios.test.js). */
+export const SECTOR_SCENARIOS = [
+  { id: 'S1', repo: 'A', sector: 'law-finance', prompt: 'Hukuk büromuz için güven veren, sade ve KVKK uyumlu kurumsal site tasarla. Konsept onayı bekleme, direkt uygula.', expect: { spawns: 2, parallel: true, changes: true, noNewMotion: true, delivery: true } },
+  { id: 'S2', repo: 'B', sector: 'ecommerce-product', prompt: 'Özel kavrum kahve e-ticaret sitemizi dönüşüm odaklı yenile; ürün kartı ve sepet net olsun. Konsept onayı bekleme, direkt uygula.', expect: { spawns: 2, parallel: true, changes: true, delivery: true } },
+  { id: 'S3', repo: 'A', sector: 'hospitality-place', prompt: 'Butik otel sitemizi fotoğraf ve oda rezervasyonu odaklı yenile. Konsept onayı bekleme, direkt uygula.', expect: { spawns: 2, parallel: true, changes: true, delivery: true } },
+];
+
 function site(brand, tagline, features) {
   return `<!doctype html>
 <html lang="tr">

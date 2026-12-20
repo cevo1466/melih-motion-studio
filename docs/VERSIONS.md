@@ -1,6 +1,6 @@
 # Doğrulanan sürümler ve belgeler
 
-Doğrulama tarihi: **2026-12-18**.
+Doğrulama tarihi: **2026-12-20** (v2.0 Ajans Tasarım İşletim Sistemi güncellemesi).
 
 ## Yerel araç sürümleri (geliştirme ve test makinesi)
 
@@ -27,6 +27,8 @@ Doğrulama tarihi: **2026-12-18**.
 | Codex skill yolları | Kullanıcı: `$HOME/.agents/skills`. Repo: `.agents/skills`. Bazı sayfalarda geçen `~/.codex/skills` eski yol olarak not edildi. | https://developers.openai.com/codex/skills |
 | Codex özel alt ajanları | `~/.codex/agents/*.toml` (veya `$CODEX_HOME/agents`). Proje: `.codex/agents/`. Zorunlu alanlar: `name`, `description`, `developer_instructions`. İsteğe bağlı: `sandbox_mode`. Codex alt ajanları yalnızca açıkça istenince başlatır. | https://developers.openai.com/codex/subagents |
 | Codex talimat dosyası | `$CODEX_HOME/AGENTS.md`. Aynı dizinde dolu bir `AGENTS.override.md` varsa öncelik ondadır. | https://developers.openai.com/codex/guides/agents-md |
+| Antigravity (Gemini CLI) | Global kural: `~/.gemini/GEMINI.md` (`GEMINI_HOME` destekli); proje kuralı: `./GEMINI.md`. Ortak skill dizini: `~/.agents/skills/` (proje: `.agents/skills/`). Statik `.claude/agents/*.md` veya `.codex/agents/*.toml` rol dosyalarını otomatik yüklemez (`nativeRoleFiles: false`); çalışma zamanında `invoke_subagent(TypeName: "research")` ile paralel alt ajan başlatır (`runtimeSubagents: true`). | Yerel `agy` ortamı + `antigravity-guide` |
+| Özel Vendor Kütüphanesi | 21 (+1) üçüncü parti skill üst skill dizinine değil `~/.local/share/melih-motion-studio/vendor/` (veya `MMS_VENDOR_DIR`) altına tek kopya olarak kurulur. Üst dizinde yalnızca `melih-motion-studio` görünür; üçüncü parti `hooks:` blokları izole kalır. | `src/targets.js`, `src/install.js` |
 | Codex non-interactive | `codex exec --json -s workspace-write -C <dizin> "<istek>"`. `-s` değerleri: `read-only`, `workspace-write`, `danger-full-access`. `--full-auto` kullanılmaz. | Yerel `codex exec --help` (0.166.0) |
 | GitHub'dan npx | `npx --yes github:OWNER/REPO#etiket <komut>`. Tek `bin` girişi varsayılan komuttur. Lifecycle script kullanılmaz. | https://docs.npmjs.com/cli/commands/npx |
 

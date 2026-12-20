@@ -1,5 +1,24 @@
 # Test sonuçları
 
+## 2026-12-20 — v2.0 Ajans Tasarım İşletim Sistemi (Merkezi Orkestrasyon, Vendor İzolasyonu, 7 Sektör, Antigravity, Onay Kapısı)
+
+- `npm test` (sistem Chrome'u + araç önbelleğindeki Playwright 1.66.1 ile): **230/230 geçti, 0 hata, 0 atlandı (~24 s).**
+  - **Gerçek tarayıcı (Chromium) testleri (6/6 geçti):** `test/capture.test.js` (5 test: hareketli faz piksel farkı, statik sahte animasyon reddi, yarıda kesme zıplaması + beklenen sahne, masaüstü + 4× CPU kısıtlı 390 px mobil profil, Review Focus #5 açık SSE/HMR soketi + 404 kırık görsel + `console.error` + DOM a11y + `prefers-reduced-motion` + çoklu URL + eksik `--hero`) + `test/agency-scenarios.test.js` (statik çok sayfalı Hukuk Bürosu animasyonsuz QC geçişi).
+  - **6 Sektörlü Ajans Strateji & Token Ölçümü (`test/agency-scenarios.test.js` + `test/strategy.test.js`):**
+
+| Sektör | Arketip | Motion Tier | Hero Faz Zorunluluğu | Ağırlıklar (T/K/D/İ/Y) | Design Director (≤3) | Motion Director (≤3) | Skill Yükü Azalması |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Hukuk Bürosu | `law-finance` | `none` | Hayır | 0.25 / 0.35 / 0.20 / 0.15 / 0.05 | `impeccable`, `unslop`, `ui-ux-pro-max` | `review-animations` | **%81** |
+| Butik Otel | `hospitality-place` | `editorial-reveal` | Evet | 0.30 / 0.20 / 0.25 / 0.15 / 0.10 | `hallmark`, `impeccable`, `unslop` | `choreograph`, `gsap-scrolltrigger`, `gsap-react` | **%71** |
+| E-Ticaret (Özel Kahve) | `ecommerce-product` | `subtle-ui` | Hayır | 0.20 / 0.25 / 0.35 / 0.10 / 0.10 | `impeccable`, `emil-design-eng`, `unslop` | `emil-design-eng`, `interrupt-ui`, `animate` | **%76** |
+| AI B2B SaaS | `b2b-saas` | `editorial-reveal` | Evet | 0.25 / 0.25 / 0.25 / 0.15 / 0.10 | `design-taste-frontend`, `impeccable`, `unslop` | `choreograph`, `gsap-scrolltrigger`, `gsap-react` | **%71** |
+| Restoran | `hospitality-place` | `editorial-reveal` | Evet | 0.30 / 0.20 / 0.25 / 0.15 / 0.10 | `hallmark`, `impeccable`, `unslop` | `choreograph`, `gsap-scrolltrigger`, `animation-performance` | **%71** |
+| Kişisel Portföy | `portfolio-creative` | `showcase-choreographed` | Evet | 0.35 / 0.15 / 0.10 / 0.15 / 0.25 | `hallmark`, `design-taste-frontend`, `emil-design-eng` | `choreograph`, `gsap-timeline`, `gsap-scrolltrigger` | **%71** |
+
+  - **İzolasyon, Güvenlik ve Hijyen Doğrulamaları:** Üst dizinde yalnızca `1` skill (`melih-motion-studio`, v1'deki 22 üst-seviye skill'den ~%95 tetikleme yüzeyi azalması), ince kural şablonu (`≤ 900` karakter), `design-taste-frontend` `Stop` hook izolasyonu, `allowedRoots` daraltması (`~/.bashrc` kaçış reddi), v1→v2 temiz geçiş, `--project` kurulum/kaldırma sonrası müşteri reposunda 0 `.bak-*` / 0 üçüncü parti skill / 0 mutlak yol sızıntısı, global defterde 0 müşteri PII sızıntısı, onay kapısı (`concepts.mjs approve`) ve kromatik ΔE (`> 25` farklı marka vurgusu vs `< 12` yakın ton).
+- `npm run test:pack`: **GEÇTİ** — `claude 22/2, codex 22/2, antigravity 22/2 (tarball 76 dosya)`, üst skill dizinlerinde yalnızca `melih-motion-studio`, `doctor --agent all` çıkış `0`.
+- **Gerçek canlı API / abonelik oturum testi (`npm run test:e2e:paid`)** abonelik kotası ve maliyet gerektirdiği için bu koşuda otomatik çalıştırılmadı; yeni çok sektörlü `SECTOR_SCENARIOS` (`S1`–`S3`) `scripts/e2e-agents.mjs` içine eklendi ve açık onayla çalıştırılabilir.
+
 ## 2026-12-19 — Creative Concept Engine, faz doğrulaması, mobil performans, geri bildirim
 
 - `npm test` (sistem Chrome'u + araç önbelleğindeki Playwright 1.66.1 ile): **173/173 geçti, 0 atlandı.** Yeni testler:

@@ -8,9 +8,19 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 test('README kurulum, güncelleme, kaldırma, seçenekler ve örnekleri içerir', () => {
   const t = read('README.md');
   for (const s of ['install --global --agent both', 'update', 'uninstall', 'doctor', '--no-rules', '--with-react', '--dry-run', '--project',
-    'Geçici istisnalar', 'Sadece tasarımı değerlendir', 'Ana sayfamı yenile', 'Bilinen kısıtlar', "GitHub'a yayınlama", 'yeni bir oturum açın']) {
+    'antigravity', 'vendor', 'Geçici istisnalar', 'Sadece tasarımı değerlendir', 'Ana sayfamı yenile', 'Bilinen kısıtlar', "GitHub'a yayınlama", 'yeni bir oturum açın']) {
     assert.ok(t.includes(s), s);
   }
+});
+
+test('v2.0 temel doküman sözleşmeleri: ince yönlendirici ve merkezi skill-registry', () => {
+  const rule = read('templates/default-workflow.md');
+  assert.ok(rule.length <= 950, `kural bloğu çok uzun: ${rule.length}`);
+  assert.ok(!/supahero/i.test(rule));
+  const reg = read('skills/melih-motion-studio/references/skill-registry.md');
+  assert.ok(reg.includes('design-taste-frontend'));
+  assert.ok(reg.includes('hallmark'));
+  assert.ok(reg.includes('unslop'));
 });
 
 test('THIRD_PARTY her repo ve SHA\'yı içerir', () => {

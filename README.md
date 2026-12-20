@@ -1,27 +1,30 @@
 # Melih Motion Studio
 
-Claude Code ve Codex CLI için bir tasarım ve animasyon skill paketi. Bir kez kullanıcı düzeyinde kurulur. Sonrasında bir web sitesi tasarımı, ana sayfa yenileme, hero, animasyon ya da görsel denetim istediğinizde skill adını yazmanız gerekmez:
+Claude Code, Codex CLI ve Antigravity (Gemini CLI) için tek yetkili orkestratörlü **Ajans Tasarım İşletim Sistemi**. Bir kez kullanıcı düzeyinde kurulur; 21 üçüncü parti tasarım/animasyon skill'ini çakışmasız, özel bir **vendor uzmanlık kütüphanesinde** merkezi olarak yönetir.
 
-1. Ana ajan iki alt ajanı aynı anda başlatır: **design-director** ve **motion-director**.
-2. İki sonucu birleştirir, kodu kendisi yazar.
-3. Sonucu gerçek tarayıcıda test eder.
+Bir web sitesi tasarımı, yeniden tasarlama, hero, animasyon ya da görsel denetim istediğinizde skill adını yazmanız gerekmez:
 
-Backend, sunucu, DNS ve SMTP işlerinde akış devreye girmez.
+1. Orkestratör sektörü, hedef kitleyi, dönüşüm hedefini ve mevcut varlıkları analiz eder (`strategy.mjs` + `analyze-tools.mjs`).
+2. Göreve uygun **en çok 2–3 uzmanlık skill'i** seçerek iki salt-okunur direktörü (**design-director** ve **motion-director**) paralel başlatır.
+3. Kapsamlı tasarım/yenilemede konseptleri oluşturur ve **kodlamadan önce kullanıcı/müşteri onayını** alır (`concepts.mjs approve`).
+4. Kodu yalnızca ana ajan yazar; çok sayfalı gerçek Chromium tarayıcıda responsive, erişilebilirlik, `prefers-reduced-motion`, ağ/konsol hataları ve (gerektiğinde) animasyon fazlarını doğrular.
+
+Backend, sunucu, DNS, SMTP, veritabanı, native mobil/CLI ve görsel olmayan frontend (API/auth/tip/test/build) işlerinde akış devreye girmez.
 
 ```mermaid
 flowchart TD
-  U[Kullanıcının isteği] --> K[Kalıcı kurallar]
-  K --> M[Melih Motion Studio]
-  M --> H[Proje tasarım hafızası]
+  U[Kullanıcının isteği] --> K[İnce yönlendirme kuralı]
+  K --> M[Melih Motion Studio Orkestratör]
+  M --> S[Sektör stratejisi + Ön-analiz]
+  S --> H[Proje tasarım hafızası]
   H --> A[Ana ajan]
-  A --> DD[Design Director]
-  A --> MD[Motion Director]
-  DD --> TK[Tasarım kararları]
-  MD --> SB[Animasyon storyboard]
-  TK --> KE[Kodlama ve entegrasyon]
-  SB --> KE
-  KE --> GT[Gerçek tarayıcı testleri]
-  GT --> QC{Kalite kontrolü}
+  A --> DD[Design Director ≤3 vendor skill]
+  A --> MD[Motion Director ≤3 vendor skill]
+  DD --> O{Konsept Onayı}
+  MD --> O
+  O -->|Onaylandı| KE[Kodlama ve entegrasyon]
+  KE --> GT[Çok sayfalı gerçek tarayıcı + A11y + Perf]
+  GT --> QC{Sektör uyumlu Kalite Kapısı}
   QC -->|Başarılı| T[Teslim ve hafıza güncelleme]
   QC -->|Sorun bulundu| D[Düzeltme]
   D --> GT
@@ -29,90 +32,81 @@ flowchart TD
 
 ## Kurulum
 
-Tek komut. Ana skill'i, 21 bağımlılığı, iki rolü ve kalıcı kuralı birlikte kurar:
+Tek komut. Üst skill dizinine **yalnızca `melih-motion-studio`** kurulur; 21 bağımlılık tek kopya olarak özel `vendor/` uzmanlık kütüphanesine iner (sıfır tetikleme çakışması, ~%65+ daha az context yükü):
 
 ```bash
+npx --yes github:cevo1466/melih-motion-studio#main install --global --agent auto
+# veya açık hedef seçimiyle:
 npx --yes github:cevo1466/melih-motion-studio#main install --global --agent both
+npx --yes github:cevo1466/melih-motion-studio#main install --global --agent all
 ```
 
 Node.js 20 veya üzeri ve Git gerekir. `#main` güncel dalı kullanır. Aynı sürümü tekrar kurmak için `#main` yerine `#` ve tam commit kimliğini yazın.
 
 | İstek | Komut |
 | --- | --- |
+| Kurulu araçları otomatik algıla (varsayılan) | `… install --global --agent auto` |
+| Claude Code + Codex + Antigravity | `… install --global --agent all` |
 | Yalnızca Claude Code | `… install --global --agent claude` |
 | Yalnızca Codex | `… install --global --agent codex` |
-| Yalnızca bu proje (repo içine, paylaşılabilir) | `… install --project --agent both` |
+| Yalnızca Antigravity / Gemini CLI | `… install --global --agent antigravity` |
+| Yalnızca bu proje (temiz repo, vendor dışarıda) | `… install --project --agent both` |
 | React / Next.js projeleri için `gsap-react` ekle | `… install --global --agent both --with-react` |
 | Kalıcı kural olmadan, yalnızca skill ve roller | `… install --global --agent both --no-rules` |
 | Önce ne yapılacağını gör | `… install --global --agent both --dry-run` |
 
-Kurulumdan sonra Claude Code veya Codex'te **yeni bir oturum açın**. Açık oturumlar eski talimatları kullanmaya devam eder.
+Kurulumdan sonra Claude Code, Codex veya Antigravity'de **yeni bir oturum açın**. Açık oturumlar eski talimatları kullanmaya devam eder.
 
 ### Kurulumun yaptıkları
 
-| | Claude Code | Codex |
-| --- | --- | --- |
-| Ana skill + 21 bağımlılık | `~/.claude/skills/` | `~/.agents/skills/` |
-| İki rol | `~/.claude/agents/design-director.md`, `motion-director.md` | `~/.codex/agents/design-director.toml`, `motion-director.toml` |
-| Kalıcı kural | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` (dolu bir `AGENTS.override.md` varsa o) |
-| Kurulum kaydı | `~/.claude/melih-motion-studio.state.json` | `~/.codex/melih-motion-studio.state.json` |
+| | Claude Code | Codex | Antigravity (Gemini CLI) |
+| --- | --- | --- | --- |
+| Tek üst-seviye skill | `~/.claude/skills/melih-motion-studio` | `~/.agents/skills/melih-motion-studio` | `~/.agents/skills/melih-motion-studio` (ortak) |
+| 21 (+1) uzmanlık kütüphanesi (vendor) | `~/.local/share/melih-motion-studio/vendor/` (tek kopya) | Aynı ortak `vendor/` | Aynı ortak `vendor/` |
+| İki rol | `~/.claude/agents/*.md` (yerel alt ajan) | `~/.codex/agents/*.toml` (yerel alt ajan) | `~/.gemini/melih-motion-studio/roles/*.md` (çalışma zamanı `invoke_subagent` prompt'u) |
+| İnce kalıcı kural | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` (veya dolu `AGENTS.override.md`) | `~/.gemini/GEMINI.md` |
+| Kurulum kaydı | `~/.claude/melih-motion-studio.state.json` | `~/.codex/melih-motion-studio.state.json` | `~/.gemini/melih-motion-studio.state.json` |
 
-- `CLAUDE_CONFIG_DIR` ve `CODEX_HOME` tanımlıysa bu dizinler esas alınır.
-- `--project` seçildiğinde aynı yapı proje kökünde kurulur (`.claude/`, `.codex/`, `.agents/skills/`, `CLAUDE.md`, `AGENTS.md`) ve yollar köke göre yazılır.
+- `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_HOME`, `MMS_VENDOR_DIR` ve `MMS_BACKUP_DIR` tanımlıysa bu dizinler esas alınır.
+- `--project` kurulumunda müşteri reposuna **asla** 260 MB üçüncü parti skill, `.bak-*` yedek dosyası veya developer makinesinin mutlak `/home/...` yolu yazılmaz: vendor kütüphanesi kullanıcı düzeyinde paylaşılır, yedekler `~/.local/state/melih-motion-studio/backups/` altında tutulur ve proje `state.json` göreli yollar saklar.
 
 ### Kurulumun yapmadıkları
 
-- Projelerinize GSAP, Motion veya Three.js **eklemez**. Skill kurmak ile bir web projesine npm paketi eklemek ayrı işlerdir. Kütüphaneyi, ana ajan bir görev sırasında gerekirse ve en az sayıda ekler.
+- Projelerinize GSAP, Motion veya Three.js **eklemez**.
 - Kurulum sırasında ajan çalıştırmaz. `postinstall` veya sürekli çalışan bir servis yoktur.
-- Var olan dosyaları ezmez:
-  - Aynı adlı bir skill'i başka kaynaktan kurduysanız ve içeriği sabitlenen sürümle birebir aynıysa doğrulanmış sayılır.
-  - İçerik farklıysa sizin dosyanız korunur. Sabitlenen sürüm `~/.claude/melih-motion-studio/pinned/` altına konur ve roller o kopyayı kullanır.
-- Talimat dosyalarındaki metninizi, satır sonlarını (CRLF/LF) ve izinleri korur. Yazmadan önce yedek alır (`*.melih-motion-studio.bak-*`). Yazma atomiktir.
-- Kurulum yarıda kesilirse yaptığı her şeyi geri alır. Bir sonraki çalıştırmada yarım kalan işlemi temizler.
-- Aynı anda iki kurulum çalışamaz; ikincisi kilit hatasıyla (çıkış kodu 75) durur.
+- Üçüncü parti skill'lerdeki `hooks:` bloklarını (ör. `design-taste-frontend` `Stop` hook'u) asla üst skill dizinine açmaz; tüm üçüncü parti skill'ler izole `vendor/` alanında tutulur ve SHA-256 `treeDigest` ile doğrulanır.
+- v1'den v2'ye `update` sırasında üst dizindeki yalnızca değişmemiş MMS kopyalarını temizler; elle düzenlediğiniz veya başka kaynaktan gelen skill'lere dokunmaz.
+- Talimat dosyalarındaki metninizi, satır sonlarını (CRLF/LF) ve izinleri korur. Yazma atomiktir ve journal/rollback ile korunur. Aynı anda iki kurulum çalışamaz (çıkış kodu 75).
 
 ## Güncelleme, denetim ve kaldırma
 
 ```bash
-npx --yes github:cevo1466/melih-motion-studio#main update --global --agent both
-npx --yes github:cevo1466/melih-motion-studio#main doctor --global
-npx --yes github:cevo1466/melih-motion-studio#main uninstall --global --agent both
+npx --yes github:cevo1466/melih-motion-studio#main update --global --agent all
+npx --yes github:cevo1466/melih-motion-studio#main doctor --global --agent all
+npx --yes github:cevo1466/melih-motion-studio#main uninstall --global --agent all
 ```
 
-- **update**: Bağımlılıkları seçilen paket sürümünün sabitlediği commit'lere getirir. Talimat dosyalarında yalnızca yönetilen bloğu yeniler, ikinci bir blok eklemez. Elle değiştirdiğiniz dosya ve bloklara dokunmaz, bunları raporlar. Codex'te sonradan dolu bir `AGENTS.override.md` oluşturduysanız bloğu oraya taşır.
-- **doctor**: Her araç için şunları ayrı ayrı denetler: etkin kural dosyası, bloğun tekil ve güncel olup olmadığı, ana skill, 21 bağımlılığın her biri, iki rol. Bu komut yalnızca dosyaları denetler; ajanların gerçek bir oturumda başlatıldığını doğrulamaz.
-- **uninstall**: Yalnızca kurucunun eklediği ve sonradan değiştirilmemiş parçaları kaldırır. Önceden var olan skill'leriniz, sonradan eklediğiniz kurallar ve değiştirdiğiniz dosyalar yerinde kalır. Kural dosyası kurulumdan önceki haline bayt düzeyinde döner.
+- **update**: Vendor kütüphanesini, ana skill'i, rolleri ve ince yönlendirme kuralını sabitlenen SHA sürümlerine yükseltir; eski `<ad>@<eskiRef>` kopyalarını temizler.
+- **doctor**: Manifest geçerliliği, etkin kural bloğu, ana skill, her 21 vendor skill'in SHA-256 `treeDigest` bütünlüğü, üst dizinde çakışma/hook sızıntısı, global kural dosyasında müşteri/sunucu talimatı hijyeni, `git`/araç ikilileri ve platform yetenek sınırlarını raporlar.
+- **uninstall**: Yalnızca kurucunun eklediği ve değiştirilmemiş parçaları kaldırır; başka bir aracın hâlâ kullandığı ortak vendor/skill dosyalarını korur ve çapraz araç kapsama kopukluğu varsa uyarır.
 
 ## Kalıcı kural
 
-Kurucu talimat dosyasına aşağıdaki işaretçiler arasında kısa bir blok ekler. Ayrıntılı kurallar skill'in `references/` dizinindedir ve gerektiğinde okunur.
-
-```markdown
-<!-- melih-motion-studio:begin -->
-## Melih Motion Studio
-Bu kural yalnızca ana ajan için geçerlidir. Bir web sitesi veya arayüz oluşturma, yeniden tasarlama, görsel denetim, hero, etkileşim ya da animasyon talebi aldığında kullanıcı adını yazmasa bile melih-motion-studio skill'ini kullan. …
-<!-- melih-motion-studio:end -->
-```
-
-Tam metin: [`templates/default-workflow.md`](templates/default-workflow.md). Bloğu kaldırmak için `uninstall` çalıştırın ya da işaretçiler dahil bloğu elle silin.
+Kurucu talimat dosyasına yalnızca ~120 token'lık ince bir **Tek Yetkili Orkestratör Yönlendiricisi** ekler. Tasarım felsefesi veya sektörel önyargı kural dosyasında değil, `SKILL.md` ve `references/` içinde yaşar. Tam metin: [`templates/default-workflow.md`](templates/default-workflow.md).
 
 ### Geçici istisnalar
 
-İsteğinize şu ifadelerden birini eklediğinizde kural o görev için buna göre davranır:
-
 | İfade | Etki |
 | --- | --- |
-| "bu görevde animasyon ekleme" | Hareket eklenmez |
+| "bu görevde animasyon ekleme" | `motionTier: none` — hareket eklenmez |
 | "tek ajanla çalış" | Alt ajan başlatılmaz |
-| "sadece incele" / "sadece tasarımı değerlendir" | Hiçbir dosya değişmez, proje hafızası da yazılmaz |
-| "konsept istemiyorum, direkt uygula" | Üç konsept adımı atlanır |
+| "sadece incele" / "sadece tasarımı değerlendir" | `audit` — hiçbir dosya ve hafıza yazılmaz |
+| "konsept istemiyorum, direkt uygula" | Konsept motoru ve onay durağı atlanır |
 | "hafıza tutma" | `.melih-motion-studio/` yazılmaz |
-
-Dar kapsamlı istekler (örneğin "mobil menüdeki taşmayı düzelt") yalnızca o alanı değiştirir. Yeni hero üretilmez.
 
 ## Çağrı örnekleri
 
-Skill adını yazmanıza gerek yok. Aşağıdakiler Claude Code'da da Codex'te de aynı şekilde çalışır.
+Skill adını yazmanıza gerek yok. Claude Code, Codex ve Antigravity'de aynı şekilde çalışır.
 
 **Mevcut bir sitenin denetimi:**
 
@@ -120,87 +114,58 @@ Skill adını yazmanıza gerek yok. Aşağıdakiler Claude Code'da da Codex'te d
 Sadece tasarımı değerlendir. Ana sayfayı header'dan footer'a kadar incele; en önemli üç sorunu ve mobil karşılıklarını yaz. Dosyalara dokunma.
 ```
 
-**Sıfırdan animasyonlu hero:**
+**Sektöre özel sıfırdan site (ör. hukuk bürosu — statik/güven odaklı):**
 
 ```text
-Bu proje için yeni bir ana sayfa yap. Ürünümüz tek cümlelik bir hikâyeyi animasyonlu storyboard'a çeviriyor. İlk ekranda ürünün ne işe yaradığı anlaşılsın ve "Örneği izle" düğmesi hemen görünsün.
+Ticaret hukuku büromuz için sade, güven veren ve KVKK uyumlu çok sayfalı kurumsal site tasarla. Önce konsept seçeneklerini göster, onaylayınca koda geç.
 ```
 
-**Kısa yenileme isteği** (yeni oturumda tek başına yeterli):
+**Kısa yenileme isteği:**
 
 ```text
 Ana sayfamı yenile. İlk ekranda ürünün ne işe yaradığı anlaşılsın.
 ```
 
-Kuralı kurmadıysanız (`--no-rules`) skill'i doğrudan çağırabilirsiniz:
+Kuralı kurmadıysanız (`--no-rules`) skill'i doğrudan çağırabilirsiniz: `/melih-motion-studio ...` (Claude/Antigravity) veya `$melih-motion-studio ...` (Codex).
 
-- Claude Code: `/melih-motion-studio ana sayfamı yenile`
-- Codex: `$melih-motion-studio ana sayfamı yenile`
+## Ajans Tasarım İşletim Sistemi Neler Yapar?
 
-## Skill neler yapar
-
-- **Proje tasarım hafızası** (`.melih-motion-studio/`): Marka, tasarım sistemi, hareket sistemi, kararlar, referanslar ve denetim raporu projeye özel tutulur, sonraki görevlerde okunur. Bilgi projeler arasında taşınmaz.
-  - Hero'dan önce zorunlu **marka değerlendirmesi** yapılır: hedef kitle, ürün vaadi, somut kanıt ve ana dönüşüm hedefi. `memory.mjs check` boş alanı reddeder.
-  - **Ölçülebilir geri bildirim:** Kabul, ret ve revize kararları nedeni, kanıt ekran görüntüsü ve ölçümüyle kaydedilir (`memory.mjs feedback`). Reddedilen konseptler sonraki turlarda engellenir.
-- **Creative Concept Engine** ([ayrıntı](skills/melih-motion-studio/references/creative-concept-engine.md)): Yeni site, kapsamlı redesign ve hero işlerinde kodlamadan önce çalışır. Dar kapsamlı düzeltmelerde çalışmaz.
-  - Ana ajan markayı, kitleyi, rakipleri ve değer önerisini analiz eder, en az üç gerçekten farklı konsept yazar.
-  - İki direktör konseptleri bağımsız olarak altı kriterde puanlar: özgünlük, marka uyumu, görsel kalite, hikâye anlatımı, kullanılabilirlik, performans.
-  - En güçlü konsept gerekçesiyle seçilir; art direction, storyboard ve animasyon koreografisi yazılır.
-  - `scripts/concepts.mjs` her adımı denetler. Projeler arası parmak izi defteri aynı hero düzeni, palet, teknik ve kompozisyonun tekrarını engeller. Deftere marka içeriği yazılmaz.
-- **Gelişmiş hareket sistemi**: 14 teknoloji için seçim rehberi ve 17 teknik kartı vardır (scroll storytelling, text reveal, clip-path, WebGL distortion ve diğerleri). En az bağımlılık ilkesi uygulanır.
-- **Tasarım ve hareket ölçütleri**: design-director unslop, design-taste-frontend, impeccable, ui-ux-pro-max ve [hallmark](https://github.com/Nutlope/hallmark) ile çalışır. motion-director GSAP skill'lerinin yanında [Emil Kowalski'nin skill'lerinden](https://github.com/emilkowalski/skills) altısını kullanır: emil-design-eng, animate, choreograph, animation-performance, interrupt-ui, review-animations. Tam liste ve sabit commit'ler: [`THIRD_PARTY.md`](THIRD_PARTY.md).
-- **Görsel kalite kontrolü**:
-  - 360, 390, 768, 1024, 1440 ve 1920 px genişliklerde, animasyonun %0, %25, %50, %75 ve %100 fazlarında ekran görüntüsü alınır.
-  - Bir faz ancak komşu fazlarla piksel farkı varsa doğrulanmış sayılır. Değişen bölge, beklenen sahne durumu (`--expect`), geri sarma ve yarıda kesme otomatik denetlenir.
-  - Performans masaüstünde ve 390 px, CPU 4× kısıtlı mobil profilde ölçülür: FPS, düşen kare, uzun görevler (`--perf`, isteğe bağlı `--low-end`).
-  - Aynı iki ajandan ikinci değerlendirme istenir. Teknik testlerin geçmesi yetmez: kalite kapısı (`concepts.mjs gate`) Awwwards ölçütleriyle yaratıcı puan ve konsepte sadakat de ister.
-  - En fazla üç düzeltme döngüsü yapılır.
-- **Performans bütçesi**: Lighthouse hedefleri ≥ 90/95/95/95, LCP ≤ 2,5 s, CLS ≤ 0,1, INP ≤ 200 ms (yalnızca saha verisinden). Laboratuvar ve saha ölçümleri ayrı raporlanır. Ölçülmeyen değer başarılı sayılmaz.
-
-Görev sırasında Playwright gerekirse projeye değil `~/.cache/melih-motion-studio/tools` dizinine kurulur. Komutu ve indirmeyi ana ajan size bildirir.
+- **Projeye özel sektör zekâsı (`scripts/strategy.mjs`, `references/sector-archetypes.md`)**: 7 sektör profili (`law-finance`, `hospitality-place`, `ecommerce-product`, `b2b-saas`, `corporate-service`, `portfolio-creative`, `editorial-content`) ve 4 hareket seviyesi (`none`, `subtle-ui`, `editorial-reveal`, `showcase-choreographed`). Awwwards/Supahero bir yetenektir, her müşteriye dayatılan zorunluluk değildir; animasyon gerekmeyen hukuk/kurumsal projeler statik olarak QC'den geçer.
+- **Merkezi skill orkestrasyonu (`references/skill-registry.md`)**: 4 seviyeli öncelik hiyerarşisi ve çatışma matrisiyle 21 (+1) vendor skill'ini yönetir; her direktöre görev başına en çok 2–3 ilgili skill verir (context/token tüketimini ≥ %60 azaltır).
+- **Güvenli ön-analiz (`scripts/analyze-tools.mjs`)**: Salt-okunur direktörlere `Bash` açmadan, ana ajan proje envanterini ve izinli salt-okunur tasarım sorgularını (`ui-ux-pro-max` `--persist` olmadan) çalıştırıp brife ekler.
+- **13 aşamalı ajans iş akışı & Konsept Onay Kapısı**: Keşif, görsel varlık envanteri (`asset-inventory.md`), çok sayfalı sitemap/IA (`information-architecture.md`), konsept üretimi, **zorunlu onay (`concepts.mjs approve`)**, kodlama, çok sayfalı tarayıcı testi ve teslim raporu. `narrow` düzeltmeler gereksiz seremoni olmadan hızlı yoldan yürür.
+- **Akıllı Creative Concept Engine (`scripts/concepts.mjs`)**: Sektöre göre değişen dönüşüm ağırlıklı puanlama, kromatik ΔE palet karşılaştırması (nötr beyaz/siyah zeminden etkilenmez), projeler arası 3/4 engel / 2/4 uyarı defteri (sıfır müşteri PII) ve `narrow` işler için `--technical-only` QC kapısı.
+- **Çok sayfalı gerçek tarayıcı QC (`scripts/capture.mjs`, `scripts/perf.mjs`)**: Çoklu `--urls`, Vite/Next.js HMR dostu yükleme, `console.error` + HTTP ≥ 400 + kırık görsel tespiti, `--reduced-motion`, sıfır bağımlılıklı DOM erişilebilirlik denetimi, `--interact`, piksel-farkı faz doğrulaması, 4× CPU kısıtlı mobil FPS ve `--form-factor` destekli Lighthouse bütçesi.
 
 ## Bilinen kısıtlar
 
-- **Codex alt ajanları** yalnızca açıkça istenince başlatır. Kalıcı kural bu isteği yazılı olarak sağlar. Yine de yerel talimatlarınız, izin modunuz veya ortam kısıtlarınız ajanların başlatılmasını engelleyebilir. Bu durumda ana ajan incelemeleri sırayla yapar ve bunu açıkça söyler.
-- Claude Code proje düzeyinde `AGENTS.md` dosyasını yalnızca `@AGENTS.md` ile içe aktarırsanız okur. Bu durumda kurucu bloğu yalnızca `AGENTS.md` dosyasına yazar, böylece bir istek için tek ajan çifti çalışır.
-- **İzinler:** Claude Code, proje dışındaki skill dosyalarını (`~/.claude/skills/...`) okumak, yerel sunucu açmak ya da Chrome'u başlatmak için onay isteyebilir. Kurucu izin ayarlarınızı değiştirmez. Onay verebilir ya da kendi `settings.json` dosyanızda `permissions.additionalDirectories` içine `~/.claude/skills` ekleyebilirsiniz. Onay verilmeyen adımları (ör. tarayıcı testi) ana ajan "yapılamadı" olarak raporlar.
-- `design-taste-frontend` yaklaşık 122 MB'dir ve her araç için ayrı kopyalanır.
-- `CODEX_HOME` değerini kurulumdan sonra değiştirirseniz Codex skill'leri (`~/.agents/skills`) önceki kurulum kaydıyla eşleşmeyebilir. Bu durumda `doctor` çakışmayı raporlar. Yeni `CODEX_HOME` ile önce `uninstall`, sonra `install` çalıştırın.
+- **Antigravity (Gemini CLI):** Statik `.claude/agents/*.md` veya `.codex/agents/*.toml` rol dosyalarını otomatik kaydetmez. Kurucu dürüstçe çalışma zamanı rol prompt'larını `~/.gemini/melih-motion-studio/roles/` altına yazar; ana ajan bunları `invoke_subagent(TypeName: "research")` ile paralel çalıştırır.
+- **Codex alt ajanları** yalnızca açıkça istenince başlatır; ince kural bu yetkiyi yazılı olarak verir.
+- Claude Code proje düzeyinde `@AGENTS.md` içe aktarması kullanıyorsa (kod blokları hariç), kurucu ikinci bir kural bloğu yazmaz; yalnızca `AGENTS.md` üzerinden kapsama sağlar.
+- **İzinler:** Claude Code, proje dışındaki vendor/skill dosyalarını okumak veya yerel sunucu/Chrome açmak için onay isteyebilir.
+- `CODEX_HOME` kurulumdan sonra değiştirilirse yeni yolla önce `uninstall`, sonra `install` çalıştırın.
 
 ## Yerel deneme
 
 ```bash
 npm ci
-npm test                        # çevrimdışı birim + entegrasyon testleri
-npm run test:pack               # npm pack → tarball'dan geçici HOME'a kurulum
+npm test                        # tüm birim, entegrasyon, gerçek Chromium ve 6 sektör ajans testleri
+npm run test:pack               # npm pack → tarball'dan geçici HOME'a claude+codex+antigravity kurulumu
 npm run test:network            # gerçek GitHub kaynaklarıyla geçici HOME'a kurulum ve kaldırma
 node scripts/e2e-agents.mjs     # oturum açmadan senaryoları listele
 npm run test:e2e:paid -- --only A1,B1 --tools claude
-npm run test:e2e:paid -- --tools codex
-
-# Tarball'dan elle deneme (geçici HOME ile)
-npm pack
-HOME=$(mktemp -d) npx --yes --package ./melih-motion-studio-1.0.0.tgz melih-motion-studio install --global --agent both
 ```
 
-Gerçek oturumlar abonelik kotanızı tüketebilir veya hesabınızın API ücretlendirmesine tabi olabilir. `test:e2e:paid` komutu bu oturumları başlatır. Claude için varsayılan oturum bütçesi 6 USD'dir. Test sonuçları ve ham günlükler yerel önbellekte kalır. Günlükler özel bilgiler içerebilir, paylaşmadan önce inceleyin.
-
-[Gerçek oturumların sonuçları ve tarayıcı kontrolleri](docs/TEST-RESULTS.md) ayrı raporlanır. Codex testinde `codex --version` ile çalışan sürümü kontrol edin. 0.177.4 ile test edildi. Alt ajan doğrulaması için yerel oturum kayıtları gerekir.
-
-Yalnızca testlerde kullanılan ortam değişkenleri: `MMS_GIT_BASE` (git kaynak tabanı), `MMS_MANIFEST` (manifest yolu), `MMS_CACHE_DIR` (git önbelleği), `MMS_FAULT_INJECTION` (kesinti benzetimi).
+[Doğrulama sonuçları ve tarayıcı kontrolleri](docs/TEST-RESULTS.md) ayrı raporlanır.
 
 ## GitHub'a yayınlama
 
-`main` dalına gönderilen paketi kurmadan kontrol etmek için aşağıdaki komutu kullanın.
-
 ```bash
-npx --yes github:cevo1466/melih-motion-studio#main install --global --agent both --dry-run
+npx --yes github:cevo1466/melih-motion-studio#main install --global --agent auto --dry-run
 ```
-
-npm'de yayın gerekmez. Bir sürüm etiketi yayınlandığında kurulum komutunda `#main` yerine o etiketi kullanabilirsiniz.
 
 ## Kaynaklar ve lisans
 
 - Bu paket MIT lisanslıdır ([LICENSE](LICENSE)).
-- Bağımlı skill'ler pakete dahil edilmez. Kurulumda her biri kendi kaynağından, sabitlenen commit'ten çekilir. Liste ve lisanslar: [THIRD_PARTY.md](THIRD_PARTY.md).
-- Doğrulanan sürümler ve belgeler: [docs/VERSIONS.md](docs/VERSIONS.md).
+- Üçüncü parti skill listesi ve sabit SHA'lar: [THIRD_PARTY.md](THIRD_PARTY.md).
+- Doğrulanan sürümler ve platform belgeleri: [docs/VERSIONS.md](docs/VERSIONS.md).

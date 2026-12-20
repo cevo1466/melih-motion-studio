@@ -165,8 +165,8 @@ test('Tam akış denetimleri: marka değerlendirmesi, konsept motoru, QC çekimi
   assert.equal(r['QC çekimi (faz doğrulamalı manifest)'], false);
   assert.equal(r['teslim raporu'], true);
 
-  for (const f of ['design-system', 'motion-system', 'design-decisions', 'references', 'audit-report']) writeMem(repo, f + '.md', 'dolu');
-  writeMem(repo, 'brand-context.md', '- Hedef kitle: ebeveynler\n- Ürün vaadi: 2 dakikada menü\n- Somut kanıt: doğrulanmalı\n- Ana dönüşüm hedefi: deneme başlatma\n');
+  for (const f of ['design-system', 'motion-system', 'design-decisions', 'references', 'audit-report', 'asset-inventory', 'information-architecture']) writeMem(repo, f + '.md', 'dolu');
+  writeMem(repo, 'brand-context.md', '- Hedef kitle: ebeveynler\n- Ürün vaadi: 2 dakikada menü\n- Somut kanıt: doğrulanmalı\n- Ana dönüşüm hedefi: deneme başlatma\n- Rakipler ve farkımız: stok uygulama / biz 2 dakikada liste çıkarırız\n');
   const done = validRun();
   done.qc = [{ pass: true, technical: { pass: true }, creative: { weighted: { 'design-director': 8, 'motion-director': 7.5 } } }];
   writeMem(repo, 'concepts.json', JSON.stringify({ runs: [done] }));
