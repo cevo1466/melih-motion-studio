@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { evaluateBudget, formatReport } from '../skills/melih-motion-studio/scripts/perf.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { evaluateBudget, formatReport, FORM_FACTORS, lighthouseArgs } from '../skills/melih-motion-studio/scripts/perf.mjs';
 
+const script = fileURLToPath(new URL('../skills/melih-motion-studio/scripts/perf.mjs', import.meta.url));
 const lhr = JSON.parse(readFileSync(new URL('./fixtures/lhr-sample.json', import.meta.url), 'utf8'));
 const by = (r, m) => r.checks.find((c) => c.metric === m);
 
@@ -31,4 +34,26 @@ test('eksik metrik asla geçti sayılmaz', () => {
 test('performance-budget.md hedefleri ve lab/saha ayrımı', () => {
   const t = readFileSync(new URL('../skills/melih-motion-studio/references/performance-budget.md', import.meta.url), 'utf8');
   for (const s of ['≥ 90', '≥ 95', '≤ 2.5 s', '≤ 0.1', '≤ 200 ms', '60 FPS', 'Lab ve saha verisini ayrı raporla', 'Memory leak', 'Layout thrashing', 'Gereksiz WebGL']) assert.ok(t.includes(s), s);
+});
+
+test('formFactor (mobile|desktop), pass alanı ve CLI doğrulaması', () => {
+  assert.deepEqual(FORM_FACTORS, ['mobile', 'desktop']);
+  const desk = evaluateBudget(lhr, null, { formFactor: 'desktop' });
+  assert.equal(desk.formFactor, 'desktop');
+  assert.equal(desk.pass, false); // Best Practices fail in fixture
+  assert.ok(formatReport(desk).includes('desktop'));
+
+  assert.ok(lighthouseArgs('http://x', '/tmp/a.json', 'desktop').includes('--preset=desktop'));
+  assert.ok(lighthouseArgs('http://x', '/tmp/a.json', 'mobile').includes('--form-factor=mobile'));
+
+  const help = spawnSync('node', [script, '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0);
+  const bad = spawnSync('node', [script, '--lhr', fileURLToPath(new URL('./fixtures/lhr-sample.json', import.meta.url)), '--form-factor', 'tablet'], { encoding: 'utf8' });
+  assert.equal(bad.status, 64);
+
+  const okJson = spawnSync('node', [script, '--lhr', fileURLToPath(new URL('./fixtures/lhr-sample.json', import.meta.url)), '--form-factor', 'desktop', '--json'], { encoding: 'utf8' });
+  assert.equal(okJson.status, 2); // fixture has Best Practices fail
+  const parsed = JSON.parse(okJson.stdout);
+  assert.equal(parsed.formFactor, 'desktop');
+  assert.equal(parsed.pass, false);
 });

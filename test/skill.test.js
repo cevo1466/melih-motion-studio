@@ -59,3 +59,43 @@ test('scope-rules spec örnek cümlelerini içerir', () => {
 test('SKILL.md iki ajanı aynı turda, tekil çift ve üçüncü ajan yasağını söyler', () => {
   for (const s of ['aynı mesajda', 'yalnızca bir', 'design-director', 'motion-director', 'Üçüncü bir ajan açma', 'En fazla 3 döngü']) assert.ok(skillMd.includes(s), s);
 });
+
+test('skill-registry.md: 21+1 vendor skill envanteri, 4 seviyeli öncelik, çatışma matrisi ve ≤ 3 sınırı', () => {
+  const reg = readFileSync(path.join(dir, 'references', 'skill-registry.md'), 'utf8');
+  const allSkills = [
+    'find-skills', 'ui-ux-pro-max', 'design-taste-frontend', 'unslop', 'using-superpowers',
+    'impeccable', 'hallmark', 'emil-design-eng', 'animate', 'choreograph', 'animation-performance',
+    'interrupt-ui', 'review-animations', 'gsap-core', 'gsap-scrolltrigger', 'gsap-timeline',
+    'gsap-performance', 'gsap-plugins', 'gsap-utils', 'gsap-frameworks', 'gsap-framer-scroll-animation',
+    'gsap-react',
+  ];
+  for (const s of allSkills) assert.ok(reg.includes(`\`${s}\``), `skill-registry eksik: ${s}`);
+  for (const req of [
+    'Öncelik hiyerarşisi', 'Çatışma çözüm matrisi', '≤ 3', 'manual-only',
+    'Rule 9', 'Stop', 'Floor #9', 'Floor #15', 'KVKK', 'choreograph', 'premium-frontend-ui',
+  ]) {
+    assert.ok(reg.includes(req), `skill-registry eksik ifade: ${req}`);
+  }
+});
+
+test('SKILL.md: 13 aşamalı ajans iş akışı, zorunlu onay kapısı, Antigravity dispatch ve using-superpowers çelişkisinin kaldırılması', () => {
+  const s = readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
+  for (const req of [
+    '13 aşamalı', 'analyze-tools.mjs', 'strategy.mjs', 'concepts.mjs approve',
+    'discovery-and-ia.md', 'skill-registry.md', 'sector-archetypes.md',
+    'invoke_subagent', 'Antigravity', 'onay',
+  ]) {
+    assert.ok(s.includes(req), `SKILL.md eksik: ${req}`);
+  }
+  assert.ok(!s.includes('using-superpowers ile düzenle'), 'using-superpowers orkestrasyon çelişkisi kaldırılmalı');
+});
+
+test('scope-rules.md ve discovery-and-ia.md: zorunlu animasyonlu hero yok, non-visual frontend hariç, Ask-Once ve onay kapısı var', () => {
+  const scope = readFileSync(path.join(dir, 'references', 'scope-rules.md'), 'utf8');
+  assert.ok(!scope.includes('özgün animasyonlu hero'), 'build için zorunlu animasyonlu hero kaldırılmalı');
+  assert.ok(scope.includes('API') || scope.includes('görsel olmayan'), 'non-visual frontend hariç tutulmalı');
+  const disc = readFileSync(path.join(dir, 'references', 'discovery-and-ia.md'), 'utf8');
+  for (const req of ['Ask-Once', 'asset-inventory.md', 'information-architecture.md', 'concepts.mjs approve']) {
+    assert.ok(disc.includes(req), `discovery-and-ia.md eksik: ${req}`);
+  }
+});

@@ -64,3 +64,10 @@ test('QC, hafıza ve performans belgeleri yeni davranışları anlatır', () => 
   for (const s of ['## Marka değerlendirmesi', '- Hedef kitle:', '- Ürün vaadi:', '- Somut kanıt', '- Ana dönüşüm hedefi']) assert.ok(tpl.includes(s), s);
   assert.ok(read('templates/memory/design-decisions.md').includes('## Geri bildirim kaydı'));
 });
+
+test('brief-template.md Arketip, Motion Tier, Ön-Analiz, Sitemap ve Seçilen skill alanlarını içerir', () => {
+  const brief = read('references/brief-template.md');
+  for (const s of ['Arketip', 'Motion Tier', 'Ön-Analiz', 'Sitemap', 'Seçilen skill']) {
+    assert.ok(brief.includes(s), `brief-template eksik: ${s}`);
+  }
+});

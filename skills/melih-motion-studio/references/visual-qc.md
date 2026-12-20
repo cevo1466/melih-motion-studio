@@ -2,54 +2,57 @@
 
 Kodlama bittikten sonra, teslimden önce ana ajan bu döngüyü yürütür.
 
-## 1. Çekim
+## 1. Çekim (çoklu rota, HMR-güvenli, a11y ve reduced-motion)
 
 ```bash
-node <skill-dizini>/scripts/capture.mjs --url http://localhost:3000 \
+node <skill-dizini>/scripts/capture.mjs \
+  --urls "http://localhost:3000/,http://localhost:3000/fiyatlandirma,http://localhost:3000/iletisim" \
   --out .melih-motion-studio/screens/qc-1 --hero ".hero" \
-  --selectors "header,.hero,main section:nth-of-type(2),footer" --perf [--expect sahne.json] [--low-end]
+  --selectors "header,.hero,main section:nth-of-type(2),footer" \
+  --reduced-motion --a11y --perf [--phases none | 0,0.25,0.5,0.75,1] [--expect sahne.json] [--low-end]
 ```
 
-- Genişlikler: **360, 390, 768, 1024, 1440, 1920 px**. Her genişlikte tam sayfa ve önemli bileşenler çekilir.
-- Animasyon fazları: **%0, %25, %50, %75, %100**. Script `window.__mmsSeek(p)`, ardından ScrollTrigger, GSAP ve Web Animations API yöntemini dener.
+- **Çoklu URL (`--urls`):** Sitemap'teki temel rotaların tamamını `<out>/routes/<slug>/` altında yakalar ve birleşik `manifest.json` üretir (tek `--url` geriye dönük çalışır).
+- **HMR güvenli yükleme:** Varsayılan `--wait-until load` + `document.fonts.ready` + `--settle-ms 350` ile Vite/Next.js sürekli açık SSE/HMR bağlantılarında `networkidle` kilidine girmez.
+- **Genişlikler:** **360, 390, 768, 1024, 1440, 1920 px**. Her genişlikte tam sayfa, bileşenler, yatay taşma, `console.error` + `pageerror`, HTTP ≥ 400 / `requestfailed` ağ hataları ve kırık görseller (`brokenImages`) toplanır.
+- **Erişilebilirlik (`--a11y`) & Azaltılmış hareket (`--reduced-motion`):** Bağımlılıksız DOM a11y denetimi (`html[lang]`, `<main>`, `<h1>`/başlık sırası, `img[alt]`, adsız buton/link/input, WCAG AA kontrast) ve `prefers-reduced-motion: reduce` altında gizli kalan içerik (`opacity: 0`) kontrolü çalışır.
+- **Animasyon fazları:** `editorial-reveal` ve `showcase-choreographed` işlerde **%0, %25, %50, %75, %100** fazları çekilir. Script `window.__mmsSeek(p)`, ardından hedefe odaklı ScrollTrigger, GSAP ve Web Animations API dener. `none` ve `subtle-ui` işlerde `--phases none` kullanılır.
 - **Faz doğrulaması:** Yöntemin çalışması tek başına kanıt değildir. Bir faz ancak (1) seek yöntemi çalıştıysa, (2) görüntüsü komşu fazlardan en az birinden `--min-change` (varsayılan %0,2 piksel) kadar farklıysa ve (3) `--expect` verildiyse o fazın beklenen sahne kontrolleri geçtiyse `verified: true` olur. Manifest her faz çifti için değişen piksel oranını ve değişen bölgenin sınır kutusunu (`motion.<genişlik>.pairs`) yazar. Hiç değişim yoksa `static: true` olur.
 - **Beklenen sahne durumu** (`--expect sahne.json`): fazlara göre seçici stilleri, görünürlük ve `window.__mmsScene()` dönüşü.
-
-  ```json
-  { "phases": {
-    "0":   [{ "selector": ".hero h1", "style": { "opacity": "0" } }, { "scene": "intro" }],
-    "0.5": [{ "selector": ".hero h1", "style": { "opacity": { "min": 0.4, "max": 0.8 } } }],
-    "1":   [{ "selector": ".hero .cta", "visible": true }, { "scene": "reveal" }]
-  } }
-  ```
-
-- **Geri sarma:** sona gidip başa dönülünce ilk faz görüntüsü yeniden elde edilmeli (`motion.<genişlik>.rewind`).
-- **Yarıda kesme:** ara fazda (`--interrupt-at`, varsayılan 0.5) animasyon tersine çevrilir; başa veya sona zıplarsa `interrupt.ok: false` olur. Yöntem sırası `window.__mmsInterrupt(p, ms)`, ScrollTrigger, GSAP `reverse()`, WAAPI `reverse()`.
-- Kendi animasyonunu yazarken geliştirme ortamında `window.__mmsSeek = (p) => tl.progress(p)`, `window.__mmsInterrupt = (p) => { tl.progress(p).reverse(); }` ve `window.__mmsScene = () => sahneAdı` kancalarını eklemek ölçümü güvenilir yapar.
-- **Performans** (`--perf`): masaüstü (1440 px) ve mobil (390 px, dokunmatik, DPR 2, CPU 4× kısıtlı) profilde kaydırma sırasında FPS, p5 FPS, düşen kare oranı ve uzun görevler ölçülür; `--low-end` 360 px ve 6× kısıtlı üçüncü profili ekler. Bütçeler: [performance-budget.md](performance-budget.md).
-- Playwright yoksa script projeye paket eklemez. Çalıştırılacak `npx --yes -p playwright@… node …` komutunu yazdırır. Tarayıcı indirmesi kullanıcıya bildirilir.
-- `audit` modunda çıktı dizini olarak proje dışında geçici bir dizin kullan.
+- **Geri sarma ve Yarıda kesme:** Sona gidip başa dönme (`motion.<genişlik>.rewind`) ve ara fazda tersine çevirme (`--interrupt-at`, `motion.<genişlik>.interrupt`) başa veya sona zıplamamalıdır.
+- **Performans (`--perf`):** Masaüstü (1440 px) ve mobil (390 px, dokunmatik, DPR 2, CPU 4× kısıtlı) profilde FPS, p5 FPS, düşen kare oranı ve uzun görevler ölçülür; `--low-end` 360 px ve 6× kısıtlı üçüncü profili ekler. Bütçeler: [performance-budget.md](performance-budget.md).
+- **Eksik `--hero` seçicisi:** Seçici sayfada bulunamazsa sessiz tam-sayfa yerine `missing: true` kaydedilir.
+- Playwright yoksa script projeye paket eklemez (`--install-tools` yalnızca araç önbelleğine kurar). `audit` modunda çıktı dizini proje dışında geçici bir dizin olur.
 
 ## 2. İkinci değerlendirme (aynı iki ajan)
 
 - İlk aşamadaki **aynı** iki alt ajana devam et:
-  - Claude Code'da ajan kimliğiyle SendMessage ya da resume.
-  - Codex'te aynı ajan thread'ine yeni mesaj.
-- **Yeni bir üçüncü ajan oluşturma.** Aynı oturuma devam edilemiyorsa aynı iki rolü (design-director, motion-director) yeniden başlat ve bunu raporla.
-- Mesaja `manifest.json` yolunu ve "Mod: C" bilgisini ekle.
-- Her iki direktör teknik bulguların yanında yaratıcı kaliteyi Awwwards ölçütleriyle 1–10 puanlar (tasarım, kullanılabilirlik, yaratıcılık, içerik), uygulamanın seçilen konsepte sadık olup olmadığını ve şablon görünümünü işaretler.
-- design-director 10 başlık değerlendirir: Typography, Composition, Spacing, Visual hierarchy, Color harmony, Brand consistency, Responsive design, Accessibility, Originality, AI-generated design patterns.
-- motion-director 10 başlık değerlendirir: Animation timing, Easing consistency, Scroll synchronization, Storytelling, Interaction responsiveness, Mobile behavior, Reduced motion, Performance, Layout stability, Animation cleanup.
+  - Claude Code: ajan kimliğiyle `SendMessage` ya da `resume`.
+  - Codex: aynı ajan thread'ine yeni mesaj.
+  - Antigravity / Gemini CLI: `send_message` ile aynı `conversationId`'ye Mod C brifi.
+- **Yeni bir üçüncü ajan oluşturma.** Aynı oturuma devam edilemiyorsa aynı iki rolü (`design-director`, `motion-director`) yeniden başlat ve bunu raporla.
+- Mesaja `manifest.json` yolunu ve `"Mod: C"` bilgisini ekle.
+- Her iki direktör teknik bulguların yanında sektör-uyumlu yaratıcı kaliteyi (tasarım, kullanılabilirlik, dönüşüm `conversion`, içerik, yaratıcılık — 1–10), konsepte sadakati (`fidelity`) ve şablon görünümünü (`templateLook`) puanlar.
+- `design-director` 10 başlık değerlendirir: Typography, Composition, Spacing, Visual hierarchy, Color harmony, Brand consistency, Responsive design, Accessibility, Originality, AI-generated design patterns.
+- `motion-director` 10 başlık değerlendirir: Animation timing, Easing consistency, Scroll synchronization, Storytelling, Interaction responsiveness, Mobile behavior, Reduced motion, Performance, Layout stability, Animation cleanup.
 
 ## 3. Kalite kapısı
 
-Direktörlerin yaratıcı puanlarını `puan.json` dosyasına yaz ve kapıyı çalıştır:
+- **Tam işler (`build`, `redesign`, `hero`):**
+  ```bash
+  node <skill-dizini>/scripts/perf.mjs --url http://localhost:3000 --form-factor mobile --json > /tmp/perf.json
+  node <skill-dizini>/scripts/concepts.mjs gate --project <kök> \
+    --manifest .melih-motion-studio/screens/qc-1/manifest.json \
+    --scores puan.json --perf-report /tmp/perf.json --record
+  ```
+- **Dar kapsamlı işler (`narrow`):**
+  ```bash
+  node <skill-dizini>/scripts/concepts.mjs gate --project <kök> \
+    --manifest .melih-motion-studio/screens/qc-1/manifest.json \
+    --technical-only --motion-tier subtle-ui
+  ```
 
-```bash
-node <skill-dizini>/scripts/concepts.mjs gate --project <kök> --manifest .melih-motion-studio/screens/qc-1/manifest.json --scores puan.json --record
-```
-
-**Görsel kalite, teknik testlerin başarılı olmasıyla eşdeğer değildir.** Kapı teknik koşullar (taşma, sayfa hatası, faz doğrulaması, geri sarma, yarıda kesme, performans bütçesi) ile yaratıcı koşullar (her direktör için ağırlıklı puan ≥ 7, hiçbir ölçüt < 6, konsepte sadakat, şablon görünümü yok) birlikte sağlanınca geçer. Ayrıntı: [creative-concept-engine.md](creative-concept-engine.md#kalite-kapısı-teknik-geçiş-görsel-kalite-değildir). Konsept motoru çalışmayan `narrow` işlerinde kapı yalnızca teknik koşullarla değerlendirilir ve bu raporda belirtilir.
+**Görsel kalite, teknik testlerin başarılı olmasıyla eşdeğer değildir.** Tam işlerde kapı teknik koşullar ile sektör-ağırlıklı yaratıcı koşullar birlikte sağlanınca geçer. Ayrıntı: [creative-concept-engine.md](creative-concept-engine.md#kalite-kapısı-teknik-geçiş-görsel-kalite-değildir).
 
 ## 4. Düzeltme döngüsü
 

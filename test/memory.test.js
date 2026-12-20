@@ -5,20 +5,23 @@ import { execFileSync } from 'node:child_process';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp } from './helpers/fixtures.js';
-import { initMemory, readMemory, MEMORY_FILES, recordFeedback, readFeedback, checkMemory, missingBrandFields, appendTableRow, summarizeFeedback } from '../skills/melih-motion-studio/scripts/memory.mjs';
+import { initMemory, readMemory, MEMORY_FILES, EXTENDED_MEMORY_FILES, recordFeedback, readFeedback, checkMemory, missingBrandFields, appendTableRow, summarizeFeedback } from '../skills/melih-motion-studio/scripts/memory.mjs';
 
 const skillDir = fileURLToPath(new URL('../skills/melih-motion-studio/', import.meta.url));
 
-test('init 6 dosya oluşturur, ikinci çağrı hiçbir şeyi ezmez', () => {
+test('init 8 dosya (6 çekirdek + asset-inventory + information-architecture) oluşturur, ikinci çağrı hiçbir şeyi ezmez', () => {
   const root = tmp();
   mkdirSync(path.join(root, '.git'));
   const r1 = initMemory(root);
-  assert.equal(r1.created.length, 6);
+  assert.equal(r1.created.length, 8);
+  assert.ok(r1.created.includes('asset-inventory.md'));
+  assert.ok(r1.created.includes('information-architecture.md'));
+  assert.deepEqual(EXTENDED_MEMORY_FILES, ['asset-inventory.md', 'information-architecture.md']);
   const f = path.join(root, '.melih-motion-studio', 'design-decisions.md');
   writeFileSync(f, 'kullanıcı kararı');
   const r2 = initMemory(root);
   assert.deepEqual(r2.created, []);
-  assert.equal(r2.existing.length, 6);
+  assert.equal(r2.existing.length, 8);
   assert.equal(readFileSync(f, 'utf8'), 'kullanıcı kararı');
   assert.ok(readMemory(root).includes('kullanıcı kararı'));
 });
@@ -70,17 +73,63 @@ test('marka değerlendirmesi: boş alanlar check ile reddedilir, dolunca hafıza
   const root = memRoot();
   const r = checkMemory(root);
   assert.equal(r.ok, false);
-  assert.match(r.errors.join(), /Hedef kitle, Ürün vaadi, Somut kanıt, Ana dönüşüm hedefi/);
+  assert.match(r.errors.join(), /Hedef kitle, Ürün vaadi, Somut kanıt, Ana dönüşüm hedefi, Rakipler ve farkımız/);
   const f = path.join(root, '.melih-motion-studio', 'brand-context.md');
   writeFileSync(f, readFileSync(f, 'utf8')
     .replace('- Hedef kitle:', '- Hedef kitle: çalışan ebeveynler')
     .replace('- Ürün vaadi:', '- Ürün vaadi: 2 dakikada haftalık menü')
     .replace('- Somut kanıt (kaynakla):', '- Somut kanıt (kaynakla): doğrulanmalı')
-    .replace('- Ana dönüşüm hedefi (ölçütüyle):', '- Ana dönüşüm hedefi (ölçütüyle): deneme başlatma, CTA tıklama oranı'));
+    .replace('- Ana dönüşüm hedefi (ölçütüyle):', '- Ana dönüşüm hedefi (ölçütüyle): deneme başlatma, CTA tıklama oranı')
+    .replace('- Rakipler ve farkımız:', '- Rakipler ve farkımız: Rakip X ve Y stok görsel kullanıyor; biz canlı planlayıcı gösteriyoruz'));
   assert.deepEqual(missingBrandFields(readFileSync(f, 'utf8')), []);
   assert.equal(checkMemory(root).ok, true);
   const cli = execFileSync('node', [path.join(skillDir, 'scripts', 'memory.mjs'), 'check', '--project', root]).toString();
   assert.match(cli, /Hafıza tam/);
+});
+
+test('missingBrandFields: İngilizce etiketleri kabul eder, çöp değerleri reddeder, doğrulanmalı/to-verify kabul eder', () => {
+  const enValid = [
+    '# Brand Context',
+    '- Target audience: enterprise security leads',
+    '- Value proposition: automated SOC2 evidence collection',
+    '- Concrete proof: to-verify',
+    '- Primary conversion goal: book security demo',
+    '- Competitors: Vanta & Drata (we support on-prem)',
+  ].join('\n');
+  assert.deepEqual(missingBrandFields(enValid), []);
+
+  const junk = [
+    '- Hedef kitle: -',
+    '- Ürün vaadi: TBD',
+    '- Somut kanıt (kaynakla): ...',
+    '- Ana dönüşüm hedefi (ölçütüyle): N/A',
+    '- Rakipler ve farkımız: —',
+  ].join('\n');
+  assert.equal(missingBrandFields(junk).length, 5);
+
+  const missingComp = enValid.replace('- Competitors: Vanta & Drata (we support on-prem)', '- Competitors: ');
+  assert.deepEqual(missingBrandFields(missingComp), ['Rakipler ve farkımız']);
+});
+
+test('readMemory --summary: 200 satırlık karar tablosunda bile < 4000 karakter döner, son kararları ve ret kaydını korur', () => {
+  const root = memRoot();
+  const ddPath = path.join(root, '.melih-motion-studio', 'design-decisions.md');
+  let dd = readFileSync(ddPath, 'utf8');
+  for (let i = 1; i <= 200; i++) {
+    dd = appendTableRow(dd, 'Alınan tasarım kararları', ['Tarih', 'Karar', 'Gerekçe', 'Reddedilen alternatif'],
+      [`2026-01-${String((i % 28) + 1).padStart(2, '0')}`, `Karar #${i}`, `Detaylı gerekçe açıklaması satır ${i} uzun içerik`, `Alt ${i}`]);
+  }
+  writeFileSync(ddPath, dd);
+  recordFeedback(root, { outcome: 'ret', subject: 'Neon gradyan', reason: 'hukuk bürosuna uymaz', date: '2026-12-20' });
+
+  const sum = readMemory(root, { summary: true });
+  assert.ok(sum.length < 4000, `summary çok uzun: ${sum.length}`);
+  assert.ok(sum.includes('Karar #200'), 'son karar korunmalı');
+  assert.ok(sum.includes('Neon gradyan'), 'son ret kaydı korunmalı');
+
+  const cli = execFileSync('node', [path.join(skillDir, 'scripts', 'memory.mjs'), 'read', '--project', root, '--summary'], { encoding: 'utf8' });
+  assert.ok(cli.length < 4000);
+  assert.ok(cli.includes('Karar #200'));
 });
 
 test('geri bildirim: kabul/ret/revize nedeni, kanıtı ve ölçümüyle hem JSON hem tabloya yazılır', () => {

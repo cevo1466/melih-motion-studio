@@ -1,31 +1,32 @@
 # Creative Concept Engine
 
-Kodlamadan önce yürütülen yaratıcı konsept değerlendirme aşaması. Mevcut iki ajanlı yapıyı kullanır; yeni ajan veya skill eklemez. Her adım `scripts/concepts.mjs` ile denetlenir, böylece "üç konsept yaptım" demek yetmez, kanıtı dosyada durur.
+Kodlamadan önce yürütülen yaratıcı konsept değerlendirme ve müşteri onay aşaması. Mevcut iki ajanlı yapıyı kullanır; yeni ajan eklemez. Her adım `scripts/concepts.mjs` ve `scripts/strategy.mjs` ile denetlenir; böylece "üç konsept yaptım" demek yetmez, kanıtı dosyada durur.
 
 ## Ne zaman çalışır
 
 | İş | Konsept motoru |
 | --- | --- |
-| `build` (yeni site veya sayfa) | **Evet**, `--kind build` |
-| `redesign` (kapsamlı yenileme) | **Evet**, `--kind redesign` |
+| `build` (yeni site veya sayfa) | **Evet**, `--kind build --archetype … --motion-tier …` |
+| `redesign` (kapsamlı yenileme) | **Evet**, `--kind redesign --archetype … --motion-tier …` |
 | Hero tasarımı veya yeniden tasarımı ("hero bölümünü yenile") | **Evet**, `--kind hero`. Yalnızca hero değişir. |
-| `narrow` (tek hata, tek bileşen, hero içindeki bir düzeltme dahil) | **Hayır**. Betik `narrow` turunu reddeder. |
+| `narrow` (tek hata, tek bileşen, hero içindeki bir düzeltme dahil) | **Hayır**. Betik `narrow` turunu reddeder; QC için `gate --technical-only` kullanılır. |
 | `audit` | **Hayır**. Hiçbir dosya yazılmaz. |
-| Kullanıcı "konsept istemiyorum, direkt uygula" dedi | Atlanır ve teslim raporunda belirtilir. |
+| Kullanıcı "konsept istemiyorum, direkt uygula" dedi | Atlanır (veya `approve --waive`) ve teslim raporunda belirtilir. |
 
 ## Akış
 
 ```text
-memory.mjs init → brand-context.md "Marka değerlendirmesi" → memory.mjs check
-→ concepts.mjs init --kind … → ana ajan analiz + en az 3 tez
-→ iki direktör aynı turda, bağımsız: konsept alanları + 6 kriterli puan (Mod B)
-→ ana ajan seçer → art direction, storyboard, koreografi → concepts.mjs check → concepts.mjs commit
-→ uygulama → capture.mjs → aynı iki direktörle Mod C → concepts.mjs gate --record
+analyze-tools.mjs → strategy.mjs → memory.mjs init → brand-context.md "Marka değerlendirmesi" → memory.mjs check
+→ concepts.mjs init --kind … --archetype … --motion-tier … [--force] → ana ajan analiz + en az 3 tez
+→ iki direktör aynı turda, bağımsız: konsept alanları + 6 kriterli puan (Mod B, yalnız seçili ≤3 skill)
+→ ana ajan seçer → art direction (+ gerekiyorsa storyboard ve koreografi) → concepts.mjs check
+→ MÜŞTERİ / KULLANICI ONAYI (concepts.mjs approve --by …) → concepts.mjs commit
+→ uygulama → capture.mjs --urls … → perf.mjs → aynı iki direktörle Mod C → concepts.mjs gate --record
 ```
 
 ### 1. Analiz (ana ajan)
 
-`concepts.draft.json` içindeki `analysis` alanını doldur. Kaynağı belli olmayan bilgiyi uydurma; "doğrulanmalı" yaz.
+`concepts.draft.json` içindeki `analysis` alanını doldur. Kaynağı belli olmayan bilgiyi uydurma; `"doğrulanmalı"` yaz.
 
 | Alan | İçerik |
 | --- | --- |
@@ -33,10 +34,10 @@ memory.mjs init → brand-context.md "Marka değerlendirmesi" → memory.mjs che
 | `audience` | Birincil kitle ve ilk ekranda aradığı şey |
 | `competitors` | En az 2 rakip: `name`, `pattern` (sitelerinde gördüğün kalıp), `differentiation` (bizi ayıran) |
 | `valueProposition` | Ürün vaadi, tek cümle |
-| `proof` | Somut kanıt ve kaynağı (puan, müşteri, ölçüm). Yoksa "doğrulanmalı". |
-| `conversionGoal` | Ana dönüşüm hedefi ve ölçütü (ör. deneme başlatma, CTA tıklama oranı) |
+| `proof` | Somut kanıt ve kaynağı (puan, müşteri, ölçüm). Yoksa `"doğrulanmalı"`. |
+| `conversionGoal` | Ana dönüşüm hedefi ve ölçütü (ör. deneme başlatma, randevu, sepet, CTA tıklama oranı) |
 
-Aynı bilgiler `brand-context.md` içindeki **Marka değerlendirmesi** bölümüne de yazılır. `memory.mjs check` boş alanı reddeder; hero'ya bu bölüm dolmadan geçilmez.
+Aynı bilgiler `brand-context.md` içindeki **Marka değerlendirmesi** bölümüne de yazılır. `memory.mjs check` boş veya çöp değerleri (`-`, `TBD`, `N/A`) reddeder.
 
 ### 2. Konseptler (en az 3, gerçekten farklı)
 
@@ -47,13 +48,13 @@ Her konsept şu alanları taşır:
 | `thesis`, `metaphor` | Tek cümlelik tez ve görsel metafor | ana ajan |
 | `visualIdentity` | Görsel kimlik: doku, imge, ikon dili | design-director |
 | `typography` | Font ailesi, ölçek karakteri | design-director |
-| `palette` | En az 3 hex renk | design-director |
+| `palette` | En az 3 hex renk (sabit marka paleti varsa `fixedBrandPalette: true` ile çeşitlilik düzen/kompozisyondan sağlanır) | design-director |
 | `composition` | Sözlükten: `symmetric`, `asymmetric`, `diagonal`, `layered-depth`, `grid-break`, `single-focus`, `horizontal-narrative`, `radial`, `modular-grid` ya da `other:<ad>` | design-director |
 | `heroLayout` | Sözlükten: `centered-stack`, `split-media`, `full-bleed-media`, `editorial-asymmetric`, `typographic-poster`, `product-stage`, `scroll-scene`, `grid-mosaic`, `layered-collage`, `interactive-canvas` ya da `other:<ad>` | design-director |
 | `storytelling` | İlk kareden sonraki bölüme kadar hikâye | motion-director |
-| `motion.approach`, `motion.technique` | Animasyon yaklaşımı ve ana teknik: [teknik kartlarından](motion/tech-selection.md) biri (`text-reveal`, `clip-path-transitions` …) ya da hareket yasaksa `static` | motion-director |
+| `motion.approach`, `motion.technique` | Animasyon yaklaşımı ve ana teknik: [teknik kartlarından](motion/tech-selection.md) biri, sakin ajans kartları (`subtle-ui-polish`, `editorial-image-reveal`, `modal-drawer-sheet`, `interactive-filter-transition`) ya da `Motion Tier: none` için `static` | motion-director |
 
-İki konsept hero düzeni, kompozisyon, hareket tekniği ve palet boyutlarından **ikisinde** aynıysa betik onları "gerçekten farklı değil" diye reddeder.
+İki konsept hero düzeni, kompozisyon, hareket tekniği ve palet boyutlarından **ikisinde** aynıysa betik onları `"gerçekten farklı değil"` diye reddeder (`fixedBrandPalette: true` iken palet hariç tutulur).
 
 ### 3. Bağımsız değerlendirme
 
@@ -62,60 +63,62 @@ Her konsept şu alanları taşır:
 | Kriter (`evaluations.<rol>.<id>`) | Soru |
 | --- | --- |
 | `originality` (Özgünlük) | Bu projenin önceki konseptlerinden ve yaygın şablonlardan farklı mı? |
-| `brandFit` (Marka uyumu) | Marka karakterine ve kitleye uyuyor mu? |
-| `visualQuality` (Görsel kalite) | Awwwards, Supahero, CSS Design Awards düzeyinde bir iş çıkarabilir mi? |
-| `storytelling` (Hikâye anlatımı) | Ürünün faydasını ilk kareden itibaren anlatıyor mu? |
-| `usability` (Kullanılabilirlik) | Ana mesaj ve eylem ilk karede net mi, erişilebilir mi? |
+| `brandFit` (Marka uyumu) | Marka karakterine, sektör arketipine ve kitleye uyuyor mu? |
+| `visualQuality` (Görsel kalite) | Sektörüne uygun yüksek zanaat çıtasına (vitrin/portföyde Awwwards, Supahero, CSS Design Awards düzeyi) ulaşabilir mi? |
+| `storytelling` (Hikâye anlatımı) | Ürünün/hizmetin faydasını ilk kareden itibaren anlatıyor mu? |
+| `usability` (Kullanılabilirlik) | Ana mesaj, dönüşüm akışı ve eylem ilk karede net ve erişilebilir mi? |
 | `performance` (Performans) | Mobilde bütçe içinde kalabilir mi? |
 
 İki direktörün puanları birebir aynıysa betik bağımsızlık uyarısı verir.
 
 ### 4. Seçim
 
-Toplam puan, iki direktörün kriter toplamlarının ortalamasıdır (en çok 30). En yüksek puanlı konsepti seç ve `selection.rationale` alanına en az 40 karakterlik bir gerekçe yaz. Başka bir konsept seçeceksen (ör. kullanıcı açıkça istedi) `selection.override` alanına nedenini yaz; yoksa betik reddeder.
+Toplam puan, iki direktörün kriter toplamlarının ortalamasıdır (en çok 30). En yüksek puanlı konsepti seç ve `selection.rationale` alanına en az 40 karakterlik bir gerekçe yaz. Başka bir konsept seçeceksen `selection.override` alanına nedenini yaz; yoksa betik reddeder.
 
-### 5. Seçilen konsept için üretim planı
+### 5. Seçilen konsept için üretim planı (Motion Tier uyumlu)
 
-- `artDirection`: `summary`, `typeScale`, `colorTokens`, `layout`, `imagery`, `doNot` ve en az bir kalite referansı (`references[]`: `url`, `principle`, `live`). Referanslar Awwwards, Supahero veya CSS Design Awards düzeyinde olmalı. İlke alınır, kopya yapılmaz. Canlı açılamadıysa `live: false`.
-- `storyboard`: en az 3 sahne. Her sahnede `scene`, `element`, `purpose`, `from`, `to`, `timing`, `easing`, `trigger`, `mobile`, `reducedMotion`.
-- `choreography`: en az 2 öğe. `element`, `role` (`lead`, `follow`, `still`), `startMs`, `durationMs`. Hareketi başlatan bir `lead` olmalı (choreograph skill'i).
-- Kullanıcı hareket istemediyse `motionAllowed: false` yaz; teknikler `static` olur, storyboard durağan son halleri anlatır.
+- `artDirection`: `summary`, `typeScale`, `colorTokens`, `layout`, `imagery`, `doNot` ve en az bir kalite referansı (`references[]`: `url`, `principle`, `live`). Canlı açılamadıysa `live: false`.
+- `storyboard` ve `choreography`:
+  - **`editorial-reveal` ve `showcase-choreographed`**: en az 3 sahneli `storyboard` (`scene`, `element`, `purpose`, `from`, `to`, `timing`, `easing`, `trigger`, `mobile`, `reducedMotion`) ve en az 2 öğeli `choreography` (`element`, `role`: `lead`/`follow`/`still`, `startMs`, `durationMs`) **zorunludur**.
+  - **`none` ve `subtle-ui`**: `storyboard` ve `choreography` **zorunlu değildir**; sakin/statik sitelerde gereksiz seremoni üretilmez.
 
-### 6. Denetim ve kayıt
+### 6. Denetim, zorunlu onay kapısı ve kayıt
 
 ```bash
-node <skill-dizini>/scripts/concepts.mjs check  --project <kök>   # hatalar düzelene kadar
-node <skill-dizini>/scripts/concepts.mjs commit --project <kök>
+node <skill-dizini>/scripts/concepts.mjs check   --project <kök>
+node <skill-dizini>/scripts/concepts.mjs approve --project <kök> --by "<onaylayan>" --note "Konsept A onaylandı"
+node <skill-dizini>/scripts/concepts.mjs commit  --project <kök>
 ```
 
-`commit` şunları yapar: turu `.melih-motion-studio/concepts.json` dosyasına ekler, konseptleri ve referansları `references.md` tablolarına, seçimi `design-decisions.md` dosyasına yazar, seçilen konseptin parmak izini projeler arası deftere ekler.
+- Onay durumu `pending` iken `concepts.mjs commit` işlemi **reddeder** (açık kullanıcı istisnası varsa `--waive` kullanılır).
+- `commit` turu `.melih-motion-studio/concepts.json` dosyasına ekler, konseptleri ve referansları `references.md`, seçimi `design-decisions.md` dosyasına yazar ve parmak izini projeler arası deftere kaydeder.
 
-## Tekrar önleme
+## Tekrar önleme (Kromatik ΔE + 3/4 kuralı)
 
-Parmak izi dört boyuttan oluşur: hero düzeni, kompozisyon, hareket tekniği, renk paleti (CIE76 ΔE < 12 benzer sayılır).
-
-- **Projeler arası:** Seçilen konsept, başka bir projede seçilmiş bir konseptle **iki boyutta** aynıysa reddedilir. Tek ortak boyut uyarıdır. Aynı projenin önceki turları bu kontrole girmez; markanın kendi paleti korunabilir.
-- **Proje içi:** Daha önce elenen ya da kullanıcının `memory.mjs feedback --outcome ret --concept <id>` ile reddettiği bir konsepte **üç boyutta** benzeyen konsept seçilemez.
-- **Defter:** `~/.local/state/melih-motion-studio/concept-ledger.json` (`$XDG_STATE_HOME`, `MMS_LEDGER`). Yalnızca proje yolunun 16 karakterlik özeti, tarih, iş türü ve parmak izi yazılır; marka adı, metin, müşteri bilgisi yazılmaz. `MMS_NO_LEDGER=1` ya da kullanıcının "hafıza tutma" demesi defteri kapatır.
+Parmak izi dört boyuttan oluşur: hero düzeni, kompozisyon, hareket tekniği, renk paleti.
+- **Kromatik renk uzaklığı (`paletteDistance`):** Her iki palette de kromatik vurgu (`C* ≥ 8`) varsa nötr tuval/metin renkleri (`#ffffff`, `#111111`) elenir ve yalnızca marka vurguları CIE76 ΔE (`< 12` benzer) ile karşılaştırılır.
+- **Projeler arası:** Seçilen konsept başka bir projedeki kayıtla **3/4 boyutta** aynıysa **hata** (engellenir); **2/4** veya **1/4** ortaklık **uyarıdır** (aynı sektördeki iki farklı müşteriyi yanlış bloklamaz). Aynı projenin önceki turları bu kontrole girmez.
+- **Proje içi:** Daha önce elenen ya da `memory.mjs feedback --outcome ret --concept <id>` ile reddedilen konsepte **3 boyutta** benzeyen yaklaşım seçilemez.
+- **Defter:** `~/.local/state/melih-motion-studio/concept-ledger.json` (`$XDG_STATE_HOME`, `MMS_LEDGER`). Yalnızca proje yolunun 16 karakterlik özeti, tarih, iş türü, arketip ve soyut parmak izi yazılır; marka adı veya müşteri PII yazılmaz. `MMS_NO_LEDGER=1` ya da "hafıza tutma" defteri kapatır.
 
 ## Kalite kapısı: teknik geçiş görsel kalite değildir
 
-Uygulamadan sonra `capture.mjs` çekimi ve aynı iki direktörle Mod C değerlendirmesi yapılır. Her direktör, `puan.json` için Awwwards jüri ölçütleriyle 1–10 puan verir:
+Uygulamadan sonra `capture.mjs` çekimi, opsiyonel `perf.mjs --json` raporu ve aynı iki direktörle Mod C değerlendirmesi yapılır. Her direktör 1–10 arası puan verir (`conversion` dahil):
 
 ```json
 {
-  "design-director": { "design": 8, "usability": 8, "creativity": 7, "content": 7, "fidelity": true, "templateLook": false, "note": "…" },
-  "motion-director": { "design": 8, "usability": 7, "creativity": 8, "content": 7, "fidelity": true, "templateLook": false, "note": "…" }
+  "design-director": { "design": 8, "usability": 8, "conversion": 8, "content": 8, "creativity": 7, "fidelity": true, "templateLook": false, "note": "…" },
+  "motion-director": { "design": 8, "usability": 8, "conversion": 8, "content": 7, "creativity": 7, "fidelity": true, "templateLook": false, "note": "…" }
 }
 ```
 
 ```bash
-node <skill-dizini>/scripts/concepts.mjs gate --project <kök> --manifest <qc>/manifest.json --scores puan.json --record
+node <skill-dizini>/scripts/concepts.mjs gate --project <kök> \
+  --manifest <qc>/manifest.json --scores puan.json [--perf-report perf.json] --record
 ```
 
-Kapı ancak **iki koşul birlikte** sağlanırsa geçer:
-
-1. **Teknik:** taşma ve sayfa hatası yok; her genişlikte fazlar doğrulandı; geri sarma tutarlı; yarıda kesme zıplamıyor; ölçüldüyse performans bütçesi içinde.
-2. **Yaratıcı:** her direktör için ağırlıklı puan (tasarım %40, kullanılabilirlik %30, yaratıcılık %20, içerik %10) en az 7; hiçbir ölçüt 6'nın altında değil; uygulama seçilen konsepte sadık (`fidelity: true`); sonuç şablon/AI görünümünde değil.
-
-Kapı kalırsa kritik sorunları düzelt ve yeniden çek (en fazla 3 döngü). Üç döngüden sonra hâlâ kalıyorsa teslim raporunda açıkça yaz; "geçti" diye raporlama.
+- `narrow` işlerinde yaratıcı konsept puanı istenmez: `concepts.mjs gate --project <kök> --manifest <qc>/manifest.json --technical-only --motion-tier subtle-ui`.
+- Tam işlerde kapı ancak **iki koşul birlikte** sağlanınca geçer:
+  1. **Teknik:** tüm rotalarda taşma, `console.error`, HTTP ≥ 400 ağ hatası, kırık görsel, kritik erişilebilirlik ihlali ve `prefers-reduced-motion` gizli içerik yok; `editorial-reveal`/`showcase-choreographed` ise faz doğrulaması, geri sarma ve yarıda kesme geçti; performans ve varsa Lighthouse lab raporu bütçe içinde.
+  2. **Yaratıcı:** sektör ağırlıklı puan ([sector-archetypes.md](sector-archetypes.md)) tabanın üstünde (varsayılan ≥ 7), her ölçüt sektör tabanını geçiyor, `fidelity: true` ve `templateLook: false`.
+- Kapı kalırsa kritik sorunları düzelt ve yeniden çek (**en fazla 3 döngü**). Üç döngüden sonra hâlâ kalıyorsa teslim raporunda açıkça yaz; "geçti" diye raporlama.

@@ -6,29 +6,45 @@ CTA'yı imlece hafifçe çekerek dikkati ana eyleme yönlendirmek.
 
 ## Ne zaman
 
-Tek, önemli CTA.
+Tek, önemli CTA (yaratıcı portföy veya ürün vitrini).
 
 ## Ne zaman değil
 
-Sayfadaki her buton; dokunmatik cihazlar.
+Sayfadaki her buton; hukuk/finans/e-ticaret formları; dokunmatik cihazlar (`pointer: coarse`).
 
 ## Önerilen teknoloji
 
-GSAP `quickTo` veya CSS transform + JS.
+GSAP `quickTo` veya saf CSS transform + JS.
 
 ## Uygulama iskeleti
 
 ```js
-btn.addEventListener('pointermove', (e) => { const r = btn.getBoundingClientRect();
-  gsap.to(btn, { x: (e.clientX - r.left - r.width / 2) * 0.3, y: (e.clientY - r.top - r.height / 2) * 0.3, duration: 0.3 }); });
-btn.addEventListener('pointerleave', () => gsap.to(btn, { x: 0, y: 0, duration: 0.4, ease: 'elastic.out(1,0.4)' }));
+const xTo = gsap.quickTo(btn, 'x', { duration: 0.3, ease: 'power3.out' });
+const yTo = gsap.quickTo(btn, 'y', { duration: 0.3, ease: 'power3.out' });
+let rect = null;
+
+const onEnter = () => { rect = btn.getBoundingClientRect(); };
+const onMove = (e) => {
+  if (!rect) return;
+  xTo((e.clientX - rect.left - rect.width / 2) * 0.28);
+  yTo((e.clientY - rect.top - rect.height / 2) * 0.28);
+};
+const onLeave = () => {
+  rect = null;
+  xTo(0);
+  yTo(0);
+};
+
+btn.addEventListener('pointerenter', onEnter);
+btn.addEventListener('pointermove', onMove);
+btn.addEventListener('pointerleave', onLeave);
 ```
 
 Bu bir iskelettir; projenin framework'üne (React'te `useGSAP`) uyarla ve [tech-selection.md](../tech-selection.md) ile seçimi doğrula.
 
 ## Mobil
 
-Kapalı.
+Kapalı (`(hover: hover) and (pointer: fine)` koşuluyla).
 
 ## Azaltılmış hareket
 
@@ -36,12 +52,12 @@ Kapalı; yalnız renk/odak geri bildirimi.
 
 ## Performans
 
-`getBoundingClientRect` pointerenter'da bir kez okunmalı.
+`getBoundingClientRect` yalnızca `pointerenter` (ve gerekirse `resize`) anında bir kez okunur; `pointermove` içinde asla layout okunmaz ve her kare yeni tween oluşturmak yerine `gsap.quickTo` kullanılır.
 
 ## Temizlik
 
-Listener ve tween kill.
+Tüm `pointerenter`, `pointermove`, `pointerleave` dinleyicileri ve GSAP context/tween kaldırılır.
 
 ## Erişilebilirlik
 
-Tıklama alanı hareket etmez; odak stili net.
+Tıklama alanı kaymaz; `:focus-visible` halkası her zaman nettir.

@@ -8,7 +8,8 @@ export const scores = (base) => ({ originality: base, brandFit: base, visualQual
 
 export function validRun(over = {}) {
   return {
-    kind: 'redesign', date: '2026-12-19', motionAllowed: true,
+    kind: 'redesign', date: '2026-12-19', archetype: 'portfolio-creative', motionTier: 'showcase-choreographed', motionAllowed: true, fixedBrandPalette: false,
+    approval: { status: 'approved', approvedBy: 'müşteri', date: '2026-12-19', note: 'test onayı' },
     analysis: {
       brand: 'Sıcak, el yapımı, güvenilir', audience: 'Haftalık yemek planlayan çalışan ebeveynler',
       competitors: [{ name: 'Rakip 1', pattern: 'ortalanmış başlık + iki buton', differentiation: 'biz süreci gösteriyoruz' },

@@ -1,21 +1,25 @@
 #!/usr/bin/env node
-// Melih Motion Studio — görsel kalite kontrolü: ekran görüntüsü, animasyon fazı, faz doğrulaması ve performans.
+// Melih Motion Studio — görsel kalite kontrolü: çoklu URL, HMR güvenli yükleme, ekran görüntüsü,
+// animasyon faz doğrulaması, erişilebilirlik (a11y), reduced-motion, etkileşim ve performans.
 // Projeye paket eklemez. Playwright sırasıyla: proje → MMS_PLAYWRIGHT → araç önbelleği.
 //
-// node capture.mjs --url <url> --out <dizin> [--widths 360,390,768,1024,1440,1920]
-//   [--selectors "header,.hero,footer"] [--hero ".hero"] [--phases 0,0.25,0.5,0.75,1]
+// node capture.mjs --url <url> | --urls <u1,u2> --out <dizin> [--widths 360,390,768,1024,1440,1920]
+//   [--selectors "header,.hero,footer"] [--hero ".hero"] [--phases 0,0.25,0.5,0.75,1 | none]
+//   [--wait-until load|domcontentloaded|networkidle] [--settle-ms 350]
+//   [--reduced-motion] [--a11y | --no-a11y] [--interact "button.menu,.faq"]
 //   [--expect sahne.json] [--interrupt-at 0.5] [--min-change 0.002]
 //   [--perf | --fps] [--cpu-throttle 4] [--low-end] [--plan] [--install-tools]
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const PLAYWRIGHT_PIN = 'playwright@1.66.1';
 export const DEFAULT_WIDTHS = [360, 390, 768, 1024, 1440, 1920];
 export const DEFAULT_PHASES = [0, 0.25, 0.5, 0.75, 1];
+export const WAIT_UNTIL_OPTIONS = ['load', 'domcontentloaded', 'networkidle'];
 /** Değişen piksel oranı bu değerin altındaysa iki görüntü "aynı" sayılır. */
 export const DEFAULT_MIN_CHANGE = 0.002;
 /** Piksel başına RGB farkı toplamı bu eşiği aşarsa piksel "değişti" sayılır (kenar yumuşatma gürültüsü elenir). */
@@ -48,34 +52,92 @@ export function toolsDir(env = process.env) {
 
 const pct = (p) => String(Math.round(p * 100)).padStart(3, '0');
 
-/** Hangi çekimin yapılacağını saf olarak tarif eder. */
-export function buildPlan({ url, out, widths = DEFAULT_WIDTHS, phases = DEFAULT_PHASES, selectors = [], hero, expect = null,
-  interruptAt = 0.5, minChange = DEFAULT_MIN_CHANGE, perf = false, cpuThrottle = 4, lowEnd = false }) {
+function slugForUrl(u, index, used) {
+  let raw = 'home';
+  try {
+    const parsed = new URL(u);
+    const p = parsed.pathname.replace(/^\/+|\/+$/g, '');
+    raw = p ? p.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() : 'home';
+  } catch {
+    raw = index === 0 ? 'home' : `route-${index + 1}`;
+  }
+  if (!raw) raw = index === 0 ? 'home' : `route-${index + 1}`;
+  let slug = raw;
+  let n = 2;
+  while (used.has(slug)) {
+    slug = `${raw}-${n++}`;
+  }
+  used.add(slug);
+  return slug;
+}
+
+function buildShots({ widths, sortedPhases, selectors, hero, interruptAt }) {
   const shots = [];
-  const sorted = [...phases].sort((a, b) => a - b);
-  // Yarıda kesme, var olan bir faz görüntüsüyle karşılaştırılır: istenen değere en yakın ara fazı seç.
-  const middle = sorted.filter((p) => p > sorted[0] && p < sorted[sorted.length - 1]);
+  const middle = sortedPhases.filter((p) => p > sortedPhases[0] && p < sortedPhases[sortedPhases.length - 1]);
   const at = middle.length ? middle.reduce((best, p) => (Math.abs(p - interruptAt) < Math.abs(best - interruptAt) ? p : best)) : null;
   for (const w of widths) {
     shots.push({ kind: 'full', width: w, height: HEIGHT_FOR(w), file: `w${w}-full.png` });
     selectors.forEach((sel, i) => shots.push({ kind: 'component', width: w, selector: sel, file: `w${w}-c${i + 1}.png` }));
-    for (const p of sorted) shots.push({ kind: 'phase', width: w, phase: p, selector: hero || null, file: `w${w}-phase-${pct(p)}.png` });
-    if (sorted.length > 1) shots.push({ kind: 'rewind', width: w, phase: sorted[0], selector: hero || null, file: `w${w}-rewind-${pct(sorted[0])}.png` });
+    for (const p of sortedPhases) shots.push({ kind: 'phase', width: w, phase: p, selector: hero || null, file: `w${w}-phase-${pct(p)}.png` });
+    if (sortedPhases.length > 1) shots.push({ kind: 'rewind', width: w, phase: sortedPhases[0], selector: hero || null, file: `w${w}-rewind-${pct(sortedPhases[0])}.png` });
     if (at !== null) shots.push({ kind: 'interrupt', width: w, phase: at, selector: hero || null, file: `w${w}-interrupt-${pct(at)}.png` });
   }
+  return { shots, at };
+}
+
+/** Hangi çekimin yapılacağını saf olarak tarif eder. Tek --url ve çoklu --urls destekler. */
+export function buildPlan({
+  url, urls = null, out, widths = DEFAULT_WIDTHS, phases = DEFAULT_PHASES, selectors = [], hero, expect = null,
+  interruptAt = 0.5, minChange = DEFAULT_MIN_CHANGE, perf = false, cpuThrottle = 4, lowEnd = false,
+  waitUntil = 'load', settleMs = 350, reducedMotion = false, a11y = true, interact = [],
+}) {
+  if (!WAIT_UNTIL_OPTIONS.includes(waitUntil)) {
+    throw new Error(`Geçersiz --wait-until: ${waitUntil} (beklenen: ${WAIT_UNTIL_OPTIONS.join(', ')})`);
+  }
+  const urlList = Array.isArray(urls) && urls.length ? urls : (url ? [url] : []);
+  const primaryUrl = url || urlList[0];
+  const sortedPhases = Array.isArray(phases) ? [...phases].sort((a, b) => a - b) : [];
+  const { shots, at } = buildShots({ widths, sortedPhases, selectors, hero, interruptAt });
+  const usedSlugs = new Set();
+  const routes = urlList.map((u, i) => {
+    const slug = slugForUrl(u, i, usedSlugs);
+    return {
+      slug,
+      url: u,
+      out: urlList.length > 1 ? path.join(out, 'routes', slug) : out,
+      shots: buildShots({ widths, sortedPhases, selectors, hero, interruptAt }).shots,
+    };
+  });
   return {
-    url, out, widths, phases: sorted, selectors, hero: hero || null, expect, interruptAt: at, minChange,
-    perf: perf ? perfProfiles({ cpuThrottle, lowEnd }) : [], shots,
+    url: primaryUrl,
+    urls: urlList,
+    routes,
+    out,
+    widths,
+    phases: sortedPhases,
+    selectors,
+    hero: hero || null,
+    expect,
+    interruptAt: at,
+    minChange,
+    waitUntil,
+    settleMs,
+    reducedMotion: Boolean(reducedMotion),
+    a11y: a11y !== false,
+    interact: Array.isArray(interact) ? interact : [],
+    perf: perf ? perfProfiles({ cpuThrottle, lowEnd }) : [],
+    shots,
   };
 }
 
 /**
  * Sayfa içinde çalışır. Bütün animasyonları p ilerlemesine taşır ve kullanılan yöntemi döndürür.
- * Sıra: window.__mmsSeek → ScrollTrigger → GSAP kök zaman çizelgesi → Web Animations API → none.
+ * Sıra: window.__mmsSeek → hedefe odaklı ScrollTrigger → GSAP kök zaman çizelgesi → Web Animations API → none.
  * Yöntemin çalışması ekranın değiştiğini kanıtlamaz; bunu faz görüntülerinin piksel farkı doğrular.
  */
-export async function seekInPage(p) {
+export async function seekInPage(p, heroSelector = null) {
   const w = globalThis.window ?? globalThis;
+  const doc = globalThis.document;
   if (typeof w.__mmsSeek === 'function') {
     await w.__mmsSeek(p);
     return 'hook';
@@ -83,19 +145,29 @@ export async function seekInPage(p) {
   const g = w.gsap;
   const ST = w.ScrollTrigger;
   if (ST && typeof ST.getAll === 'function' && ST.getAll().length > 0) {
-    const st = ST.getAll()[0];
+    const all = ST.getAll();
+    let st = all[0];
+    if (heroSelector && doc && typeof doc.querySelector === 'function') {
+      const target = doc.querySelector(heroSelector);
+      if (target) {
+        const match = all.find((x) => x.trigger === target
+          || (x.trigger && typeof x.trigger.contains === 'function' && x.trigger.contains(target))
+          || (typeof target.contains === 'function' && x.trigger && target.contains(x.trigger)));
+        if (match) st = match;
+      }
+    }
     const y = st.start + p * (st.end - st.start);
     w.scrollTo(0, y);
     if (typeof ST.update === 'function') ST.update();
     return 'scrolltrigger';
   }
   if (g && typeof g.exportRoot === 'function') {
-    const root = g.exportRoot();
+    const root = w.__mmsGsapRoot || g.exportRoot();
+    w.__mmsGsapRoot = root;
     root.pause();
     root.progress(p);
     return 'gsap';
   }
-  const doc = globalThis.document;
   const anims = doc && typeof doc.getAnimations === 'function' ? doc.getAnimations() : [];
   if (anims.length > 0) {
     for (const a of anims) {
@@ -112,10 +184,10 @@ export async function seekInPage(p) {
 /**
  * Sayfa içinde çalışır. Animasyon p noktasındayken kullanıcı onu tersine çevirmiş gibi davranır:
  * ms boyunca geri oynatır ve durdurur. Sonuç görüntüsü başa ya da sona zıplamamalı, p'nin yakınında kalmalı.
- * Sıra: window.__mmsInterrupt → ScrollTrigger (geri kaydırma) → GSAP reverse → WAAPI reverse → none.
  */
-export async function interruptInPage({ p, ms }) {
+export async function interruptInPage({ p, ms, heroSelector = null }) {
   const w = globalThis.window ?? globalThis;
+  const doc = globalThis.document;
   const wait = (t) => new Promise((resolve) => setTimeout(resolve, t));
   if (typeof w.__mmsInterrupt === 'function') {
     await w.__mmsInterrupt(p, ms);
@@ -123,7 +195,17 @@ export async function interruptInPage({ p, ms }) {
   }
   const ST = w.ScrollTrigger;
   if (ST && typeof ST.getAll === 'function' && ST.getAll().length > 0) {
-    const st = ST.getAll()[0];
+    const all = ST.getAll();
+    let st = all[0];
+    if (heroSelector && doc && typeof doc.querySelector === 'function') {
+      const target = doc.querySelector(heroSelector);
+      if (target) {
+        const match = all.find((x) => x.trigger === target
+          || (x.trigger && typeof x.trigger.contains === 'function' && x.trigger.contains(target))
+          || (typeof target.contains === 'function' && x.trigger && target.contains(x.trigger)));
+        if (match) st = match;
+      }
+    }
     const span = st.end - st.start;
     w.scrollTo(0, st.start + p * span);
     if (typeof ST.update === 'function') ST.update();
@@ -135,7 +217,8 @@ export async function interruptInPage({ p, ms }) {
   }
   const g = w.gsap;
   if (g && typeof g.exportRoot === 'function') {
-    const root = g.exportRoot();
+    const root = w.__mmsGsapRoot || g.exportRoot();
+    w.__mmsGsapRoot = root;
     root.pause();
     root.progress(p);
     root.reverse();
@@ -143,7 +226,6 @@ export async function interruptInPage({ p, ms }) {
     root.pause();
     return 'gsap';
   }
-  const doc = globalThis.document;
   const anims = doc && typeof doc.getAnimations === 'function' ? doc.getAnimations() : [];
   if (anims.length > 0) {
     for (const a of anims) {
@@ -160,8 +242,144 @@ export async function interruptInPage({ p, ms }) {
   return 'none';
 }
 
-export async function seekPhase(page, p) {
-  return page.evaluate(seekInPage, p);
+/**
+ * Sayfa içinde çalışır (sıfır bağımlılık). Temel WCAG / DOM erişilebilirlik denetimi:
+ * html[lang], <main> landmark, <h1> ve başlık sırası, img[alt], adsız buton/link/input ve WCAG AA renk kontrastı.
+ */
+export function auditA11yInPage() {
+  const doc = globalThis.document;
+  const win = globalThis.window ?? globalThis;
+  const violations = [];
+  const add = (rule, severity, selector, detail) => violations.push({ rule, severity, selector, detail });
+  const cssSel = (el) => {
+    if (!el || !el.tagName) return 'unknown';
+    const tag = el.tagName.toLowerCase();
+    const id = el.id ? `#${el.id}` : '';
+    const cls = typeof el.className === 'string' && el.className.trim()
+      ? `.${el.className.trim().split(/\s+/).slice(0, 2).join('.')}`
+      : '';
+    return `${tag}${id}${cls}`;
+  };
+  const isVisible = (el) => {
+    const cs = win.getComputedStyle(el);
+    if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const parseRgba = (str) => {
+    const m = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i.exec(str || '');
+    if (!m) return null;
+    return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+  };
+  const relLum = ([r, g, b]) => {
+    const lin = (c) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const contrastRatio = (c1, c2) => {
+    const l1 = relLum(c1);
+    const l2 = relLum(c2);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+  const effectiveBg = (el) => {
+    let cur = el;
+    while (cur && cur.nodeType === 1) {
+      const c = parseRgba(win.getComputedStyle(cur).backgroundColor);
+      if (c && c[3] > 0.1) return c;
+      cur = cur.parentElement;
+    }
+    return [255, 255, 255, 1];
+  };
+
+  if (!doc.documentElement?.getAttribute('lang')?.trim()) {
+    add('html-lang', 'critical', 'html', '<html> öğesinde lang özniteliği eksik');
+  }
+  if (!doc.querySelector('main, [role="main"]')) {
+    add('main-landmark', 'serious', 'body', 'Sayfada <main> (veya role="main") landmark yok');
+  }
+  const headings = [...doc.querySelectorAll('h1, h2, h3, h4, h5, h6')];
+  if (!doc.querySelector('h1')) {
+    add('h1-presence', 'serious', 'body', 'Sayfada birincil <h1> başlığı yok');
+  }
+  let prevLevel = 0;
+  for (const h of headings) {
+    const lvl = Number(h.tagName.slice(1));
+    if (prevLevel > 0 && lvl > prevLevel + 1) {
+      add('heading-order', 'minor', cssSel(h), `Başlık seviyesi atlandı: h${prevLevel} → h${lvl}`);
+    }
+    prevLevel = lvl;
+  }
+  for (const img of doc.querySelectorAll('img')) {
+    if (!img.hasAttribute('alt')) {
+      add('img-alt', 'critical', cssSel(img), `alt özniteliği eksik (${img.getAttribute('src') || 'no-src'})`);
+    }
+  }
+  const hasLabelledBy = (el) => {
+    const ids = (el.getAttribute('aria-labelledby') || '').trim().split(/\s+/).filter(Boolean);
+    return ids.some((id) => doc.getElementById(id)?.textContent?.trim());
+  };
+  for (const btn of doc.querySelectorAll('button, [role="button"]')) {
+    const name = (btn.innerText || btn.textContent || '').trim()
+      || (btn.getAttribute('aria-label') || '').trim()
+      || (btn.getAttribute('title') || '').trim()
+      || (btn.querySelector('img[alt]')?.getAttribute('alt') || '').trim();
+    if (!name && !hasLabelledBy(btn)) {
+      add('button-name', 'critical', cssSel(btn), 'Butonun erişilebilir adı (metin veya aria-label) yok');
+    }
+  }
+  for (const a of doc.querySelectorAll('a[href]')) {
+    const name = (a.innerText || a.textContent || '').trim()
+      || (a.getAttribute('aria-label') || '').trim()
+      || (a.getAttribute('title') || '').trim()
+      || (a.querySelector('img[alt]')?.getAttribute('alt') || '').trim();
+    if (!name && !hasLabelledBy(a)) {
+      add('link-name', 'serious', cssSel(a), 'Bağlantının erişilebilir adı yok');
+    }
+  }
+  for (const inp of doc.querySelectorAll('input, select, textarea')) {
+    const type = (inp.getAttribute('type') || '').toLowerCase();
+    if (['hidden', 'submit', 'button', 'reset'].includes(type)) continue;
+    const hasLabel = (inp.id && doc.querySelector(`label[for="${inp.id}"]`))
+      || inp.closest('label')
+      || (inp.getAttribute('aria-label') || '').trim()
+      || hasLabelledBy(inp);
+    if (!hasLabel) {
+      add('input-label', 'critical', cssSel(inp), 'Form alanının ilişkili <label> veya aria-label etiketi yok');
+    }
+  }
+  let contrastChecked = 0;
+  for (const el of doc.querySelectorAll('h1, h2, h3, p, a, button, label, li')) {
+    if (contrastChecked >= 60) break;
+    const text = (el.innerText || '').trim();
+    if (!text || !isVisible(el)) continue;
+    const cs = win.getComputedStyle(el);
+    const fg = parseRgba(cs.color);
+    const bg = effectiveBg(el);
+    if (!fg || !bg) continue;
+    contrastChecked++;
+    const size = parseFloat(cs.fontSize) || 16;
+    const weight = parseInt(cs.fontWeight, 10) || 400;
+    const isLarge = size >= 24 || (size >= 18.66 && weight >= 700);
+    const minRatio = isLarge ? 3.0 : 4.5;
+    const ratio = contrastRatio(fg, bg);
+    if (ratio < minRatio) {
+      add('color-contrast', 'serious', cssSel(el), `Kontrast ${ratio.toFixed(2)}:1 < ${minRatio}:1 ("${text.slice(0, 30)}")`);
+    }
+  }
+
+  const summary = {
+    total: violations.length,
+    critical: violations.filter((v) => v.severity === 'critical').length,
+    serious: violations.filter((v) => v.severity === 'serious').length,
+    minor: violations.filter((v) => v.severity === 'minor').length,
+  };
+  return { violations, summary };
+}
+
+export async function seekPhase(page, p, heroSelector = null) {
+  return page.evaluate(([phase, sel]) => seekInPage(phase, sel), [p, heroSelector]);
 }
 
 /**
@@ -254,8 +472,6 @@ export function checksForPhase(expect, phase) {
 
 /**
  * Saf işlev. Bir genişliğin faz sonuçlarından doğrulama kararını verir.
- * Bir faz ancak (1) seek yöntemi çalıştıysa, (2) görüntüsü komşu fazlardan en az birinden minChange kadar farklıysa ve
- * (3) bu faz için beklenen sahne kontrolleri varsa hepsi geçtiyse doğrulanmış sayılır.
  */
 export function verifyPhases(phaseShots, diffs, minChange) {
   return phaseShots.map((s, i) => {
@@ -329,7 +545,6 @@ const LONGTASK_INIT = () => {
   } catch {}
 };
 
-/** Kaydırırken ms boyunca requestAnimationFrame aralıklarını ve aynı süredeki uzun görevleri örnekler. */
 async function sampleScroll(page, ms = 3000) {
   return page.evaluate(async (dur) => {
     const deltas = [];
@@ -414,70 +629,104 @@ async function makeDiffer(browser) {
   };
 }
 
+async function navigateSafe(page, url, { waitUntil = 'load', settleMs = 350 } = {}) {
+  await page.goto(url, { waitUntil });
+  await page.evaluate(() => document.fonts?.ready?.catch(() => {})).catch(() => {});
+  if (settleMs > 0) await page.waitForTimeout(settleMs);
+}
+
 async function shoot(page, selector, file) {
-  if (selector && (await page.locator(selector).count()) > 0) return page.locator(selector).first().screenshot({ path: file });
-  return page.screenshot({ path: file });
+  if (selector) {
+    const count = await page.locator(selector).count();
+    if (count === 0) {
+      const buf = await page.screenshot({ path: file });
+      return { buf, missing: true };
+    }
+    const buf = await page.locator(selector).first().screenshot({ path: file });
+    return { buf, missing: false };
+  }
+  const buf = await page.screenshot({ path: file });
+  return { buf, missing: false };
 }
 
 const round = (d) => (d ? { ...d, ratio: Math.round(d.ratio * 10000) / 10000 } : d);
 
-export async function capture(plan, { env = process.env, fps = false } = {}) {
-  const pwPath = resolvePlaywright({ env });
-  if (!pwPath) {
-    const err = new Error('Playwright bulunamadı.');
-    err.code = 'NO_PLAYWRIGHT';
-    throw err;
-  }
-  const pw = await import(pathToFileURL(pwPath).href);
-  const chromium = pw.chromium || pw.default?.chromium;
-  const exe = findChrome(env);
-  const browser = await chromium.launch(exe ? { executablePath: exe } : {});
-  mkdirSync(plan.out, { recursive: true });
+async function captureRoute(browser, differ, route, plan, profiles) {
+  mkdirSync(route.out, { recursive: true });
   const minChange = plan.minChange ?? DEFAULT_MIN_CHANGE;
-  // Eski çağrı biçimi: capture(plan, { fps: true }) → performans profilleri.
-  const profiles = plan.perf?.length ? plan.perf : fps ? perfProfiles() : [];
+  const waitOpts = { waitUntil: plan.waitUntil || 'load', settleMs: plan.settleMs ?? 350 };
   const results = [];
   const pages = {};
   const motion = {};
-  const differ = await makeDiffer(browser);
-  try {
-    for (const w of plan.widths) {
-      const ctx = await browser.newContext({ viewport: { width: w, height: HEIGHT_FOR(w) }, deviceScaleFactor: 1 });
-      const page = await ctx.newPage();
-      const consoleErrors = [];
-      page.on('pageerror', (e) => consoleErrors.push(String(e.message || e)));
-      await page.goto(plan.url, { waitUntil: 'networkidle' });
-      const overflowX = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-      pages[w] = { overflowX, consoleErrors };
-      const shots = plan.shots.filter((x) => x.width === w);
-      for (const s of shots.filter((x) => x.kind === 'full' || x.kind === 'component')) {
-        const file = path.join(plan.out, s.file);
-        if (s.kind === 'full') {
-          await page.screenshot({ path: file, fullPage: true });
-          results.push({ ...s, file });
-          continue;
-        }
-        const loc = page.locator(s.selector).first();
-        if ((await loc.count()) === 0) {
-          results.push({ ...s, file: null, missing: true });
-          continue;
-        }
-        await loc.screenshot({ path: file });
-        results.push({ ...s, file });
-      }
+  const seekEval = (page, p, heroSel) => page.evaluate(({ src, phase, sel }) => {
+    const fn = new Function(`return (${src})`)();
+    return fn(phase, sel);
+  }, { src: seekInPage.toString(), phase: p, sel: heroSel });
 
-      // Fazlar: her biri çekilir, ardından komşu fazlarla piksel farkı ölçülür.
+  for (const w of plan.widths) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: HEIGHT_FOR(w) }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const consoleErrors = [];
+    const networkErrors = [];
+    page.on('pageerror', (e) => consoleErrors.push(String(e.message || e)));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400) networkErrors.push({ url: res.url(), status: res.status() });
+    });
+    page.on('requestfailed', (req) => {
+      networkErrors.push({ url: req.url(), error: req.failure()?.errorText || 'requestfailed' });
+    });
+
+    await navigateSafe(page, route.url, waitOpts);
+    const overflowX = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    const brokenImages = await page.evaluate(() => Array.from(document.querySelectorAll('img'))
+      .filter((img) => img.complete && img.naturalWidth === 0)
+      .map((img) => img.getAttribute('src') || img.src || '(no-src)'));
+    const a11yRes = plan.a11y !== false
+      ? await page.evaluate(auditA11yInPage)
+      : { violations: [], summary: { total: 0, critical: 0, serious: 0, minor: 0 } };
+    pages[w] = {
+      overflowX,
+      consoleErrors,
+      networkErrors,
+      brokenImages,
+      a11yViolations: a11yRes.violations,
+      a11ySummary: a11yRes.summary,
+    };
+
+    const shots = route.shots.filter((x) => x.width === w);
+    for (const s of shots.filter((x) => x.kind === 'full' || x.kind === 'component')) {
+      const file = path.join(route.out, s.file);
+      if (s.kind === 'full') {
+        await page.screenshot({ path: file, fullPage: true });
+        results.push({ ...s, file });
+        continue;
+      }
+      const loc = page.locator(s.selector).first();
+      if ((await loc.count()) === 0) {
+        results.push({ ...s, file: null, missing: true });
+        continue;
+      }
+      await loc.screenshot({ path: file });
+      results.push({ ...s, file });
+    }
+
+    // Fazlar (phases boşsa — ör. --phases none — faz/rewind/interrupt tamamen atlanır).
+    const phaseList = shots.filter((x) => x.kind === 'phase');
+    if (phaseList.length > 0) {
       const phaseShots = [];
-      for (const s of shots.filter((x) => x.kind === 'phase')) {
-        const file = path.join(plan.out, s.file);
+      for (const s of phaseList) {
+        const file = path.join(route.out, s.file);
         await page.evaluate(() => window.scrollTo(0, 0));
-        const seek = await seekPhase(page, s.phase);
+        const seek = await seekEval(page, s.phase, s.selector);
         await page.waitForTimeout(150);
         const checks = checksForPhase(plan.expect, s.phase);
         const expectations = checks.length ? evaluateChecks(checks, await page.evaluate(observeInPage, checks)) : [];
-        const buf = await shoot(page, s.selector, file);
+        const { buf, missing } = await shoot(page, s.selector, file);
         await differ.load(`p${s.phase}`, buf);
-        phaseShots.push({ ...s, file, seek, expectations });
+        phaseShots.push({ ...s, file, seek, expectations, ...(missing ? { missing: true } : {}) });
       }
       const diffs = [];
       for (let i = 0; i + 1 < phaseShots.length; i++) {
@@ -495,30 +744,30 @@ export async function capture(plan, { env = process.env, fps = false } = {}) {
         totalPhases: verified.length,
       };
 
-      // Geri sarma: sona gittikten sonra başa dönülünce ilk faz görüntüsü yeniden elde edilmeli.
       const rw = shots.find((x) => x.kind === 'rewind');
       if (rw && first && last) {
-        const file = path.join(plan.out, rw.file);
+        const file = path.join(route.out, rw.file);
         await page.evaluate(() => window.scrollTo(0, 0));
-        await seekPhase(page, last.phase);
+        await seekEval(page, last.phase, rw.selector);
         await page.waitForTimeout(100);
-        const seek = await seekPhase(page, rw.phase);
+        const seek = await seekEval(page, rw.phase, rw.selector);
         await page.waitForTimeout(150);
-        await differ.load('rewind', await shoot(page, rw.selector, file));
+        const { buf, missing } = await shoot(page, rw.selector, file);
+        await differ.load('rewind', buf);
         const d = round(await differ.diff('rewind', `p${first.phase}`, PIXEL_TOLERANCE));
         const ok = seek === 'none' ? null : d.ratio < minChange;
         motion[w].rewind = { ok, ratio: d.ratio, bbox: d.bbox, seek };
-        results.push({ ...rw, file, seek, diffToPhase: d, ok });
+        results.push({ ...rw, file, seek, diffToPhase: d, ok, ...(missing ? { missing: true } : {}) });
       }
 
-      // Yarıda kesme: ara fazdayken geri oynat; başa veya sona zıplamamalı.
       const it = shots.find((x) => x.kind === 'interrupt');
       if (it && first && last) {
-        const file = path.join(plan.out, it.file);
+        const file = path.join(route.out, it.file);
         await page.evaluate(() => window.scrollTo(0, 0));
-        const method = await page.evaluate(interruptInPage, { p: it.phase, ms: INTERRUPT_MS });
+        const method = await page.evaluate(interruptInPage, { p: it.phase, ms: INTERRUPT_MS, heroSelector: it.selector });
         await page.waitForTimeout(50);
-        await differ.load('interrupt', await shoot(page, it.selector, file));
+        const { buf, missing } = await shoot(page, it.selector, file);
+        await differ.load('interrupt', buf);
         const A = `p${it.phase}`;
         const P0 = `p${first.phase}`;
         const P1 = `p${last.phase}`;
@@ -529,44 +778,168 @@ export async function capture(plan, { env = process.env, fps = false } = {}) {
         const dAP1 = (await differ.diff(A, P1, PIXEL_TOLERANCE)).ratio;
         const verdict = judgeInterrupt({ method, dAB, dBP0, dAP0, dBP1, dAP1, minChange });
         motion[w].interrupt = { at: it.phase, method, ...verdict, dAB: Math.round(dAB * 10000) / 10000 };
-        results.push({ ...it, file, method, ...verdict });
+        results.push({ ...it, file, method, ...verdict, ...(missing ? { missing: true } : {}) });
       }
       await differ.clear();
-      await ctx.close();
     }
+    await ctx.close();
+  }
 
-    // Performans: her profil temiz bir bağlamda, uzun görev gözlemcisi ve CPU kısıtlamasıyla ölçülür.
-    for (const prof of profiles) {
-      const ctx = await browser.newContext({
-        viewport: { width: prof.width, height: prof.height }, deviceScaleFactor: prof.deviceScaleFactor,
-        isMobile: prof.isMobile, hasTouch: prof.hasTouch,
-      });
-      const page = await ctx.newPage();
-      await page.addInitScript(LONGTASK_INIT);
-      let throttled = prof.cpu <= 1;
-      if (prof.cpu > 1) {
-        try {
-          const cdp = await ctx.newCDPSession(page);
-          await cdp.send('Emulation.setCPUThrottlingRate', { rate: prof.cpu });
-          throttled = true;
-        } catch {}
+  // prefers-reduced-motion: reduce bağlamında temel içeriğin görünürlüğünü kontrol et.
+  let reducedMotionResult = null;
+  if (plan.reducedMotion) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await navigateSafe(page, route.url, waitOpts);
+    const file = path.join(route.out, 'reduced-motion.png');
+    await page.screenshot({ path: file, fullPage: true });
+    const hiddenElements = await page.evaluate(() => {
+      const hidden = [];
+      for (const sel of ['h1', 'main', '[data-hero]', '.hero']) {
+        for (const el of document.querySelectorAll(sel)) {
+          const cs = getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          if (Number(cs.opacity) === 0 || cs.visibility === 'hidden' || cs.display === 'none' || (r.width === 0 && r.height === 0)) {
+            hidden.push(`${sel}${el.id ? `#${el.id}` : ''}`);
+          }
+        }
       }
-      await page.goto(plan.url, { waitUntil: 'networkidle' });
-      const raw = await sampleScroll(page);
-      const frames = summarizeFrames(raw.deltas);
-      const sample = { ...frames, longTasks: { load: summarizeLongTasks(raw.load), scroll: summarizeLongTasks(raw.scroll) } };
-      const budget = evaluatePerf(sample, prof.budget);
-      const entry = { profile: prof.name, width: prof.width, cpuThrottle: prof.cpu, throttled, ...sample, budget: prof.budget, ...budget };
-      if (!throttled) entry.note = 'CPU kısıtlaması uygulanamadı; sonuç kısıtlamasız ölçüldü';
-      (pages.perf ||= []).push(entry);
-      if (prof.name === 'desktop' && pages[1440]) pages[1440].fps = { avg: frames.avg, p5: frames.p5, frames: frames.frames };
-      await ctx.close();
+      return [...new Set(hidden)];
+    });
+    reducedMotionResult = { file, hiddenElements, ok: hiddenElements.length === 0 };
+    await ctx.close();
+  }
+
+  // --interact duman testi: verilen seçicilere tıklar, hata/durum değişimini raporlar.
+  const interactions = [];
+  if (plan.interact?.length) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const errBuf = [];
+    page.on('pageerror', (e) => errBuf.push(String(e.message || e)));
+    page.on('console', (m) => { if (m.type() === 'error') errBuf.push(m.text()); });
+    await navigateSafe(page, route.url, waitOpts);
+    for (const sel of plan.interact) {
+      const loc = page.locator(sel).first();
+      const found = (await loc.count()) > 0;
+      if (!found) {
+        interactions.push({ selector: sel, found: false, clicked: false, stateChanged: false, errors: [] });
+        continue;
+      }
+      const beforeErrs = errBuf.length;
+      const beforeSnap = await page.evaluate((s) => {
+        const el = document.querySelector(s);
+        return el ? `${el.outerHTML.slice(0, 200)}|${document.body.innerHTML.length}` : '';
+      }, sel);
+      await loc.click({ timeout: 3000 });
+      await page.waitForTimeout(100);
+      const afterSnap = await page.evaluate((s) => {
+        const el = document.querySelector(s);
+        return el ? `${el.outerHTML.slice(0, 200)}|${document.body.innerHTML.length}` : '';
+      }, sel);
+      interactions.push({
+        selector: sel,
+        found: true,
+        clicked: true,
+        stateChanged: beforeSnap !== afterSnap,
+        errors: errBuf.slice(beforeErrs),
+      });
+    }
+    await ctx.close();
+  }
+
+  // Performans profilleri.
+  for (const prof of profiles) {
+    const ctx = await browser.newContext({
+      viewport: { width: prof.width, height: prof.height }, deviceScaleFactor: prof.deviceScaleFactor,
+      isMobile: prof.isMobile, hasTouch: prof.hasTouch,
+    });
+    const page = await ctx.newPage();
+    await page.addInitScript(LONGTASK_INIT);
+    let throttled = prof.cpu <= 1;
+    if (prof.cpu > 1) {
+      try {
+        const cdp = await ctx.newCDPSession(page);
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: prof.cpu });
+        throttled = true;
+      } catch {}
+    }
+    await navigateSafe(page, route.url, waitOpts);
+    const raw = await sampleScroll(page);
+    const frames = summarizeFrames(raw.deltas);
+    const sample = { ...frames, longTasks: { load: summarizeLongTasks(raw.load), scroll: summarizeLongTasks(raw.scroll) } };
+    const budget = evaluatePerf(sample, prof.budget);
+    const entry = { profile: prof.name, width: prof.width, cpuThrottle: prof.cpu, throttled, ...sample, budget: prof.budget, ...budget };
+    if (!throttled) entry.note = 'CPU kısıtlaması uygulanamadı; sonuç kısıtlamasız ölçüldü';
+    (pages.perf ||= []).push(entry);
+    if (prof.name === 'desktop' && pages[1440]) pages[1440].fps = { avg: frames.avg, p5: frames.p5, frames: frames.frames };
+    await ctx.close();
+  }
+
+  return {
+    slug: route.slug,
+    url: route.url,
+    out: route.out,
+    pages,
+    motion,
+    shots: results,
+    reducedMotion: reducedMotionResult,
+    interactions,
+  };
+}
+
+export async function capture(plan, { env = process.env, fps = false } = {}) {
+  const pwPath = resolvePlaywright({ env });
+  if (!pwPath) {
+    const err = new Error('Playwright bulunamadı.');
+    err.code = 'NO_PLAYWRIGHT';
+    throw err;
+  }
+  const pw = await import(pathToFileURL(pwPath).href);
+  const chromium = pw.chromium || pw.default?.chromium;
+  const exe = findChrome(env);
+  // Linux sandbox ortamlarında ~/.config salt-okunur olabileceğinden crashpad için yazılabilir geçici XDG dizini sağlanır.
+  const xdgDir = mkdtempSync(path.join(tmpdir(), 'mms-chrome-xdg-'));
+  const xdgConfig = path.join(xdgDir, 'config');
+  const xdgCache = path.join(xdgDir, 'cache');
+  mkdirSync(xdgConfig, { recursive: true });
+  mkdirSync(xdgCache, { recursive: true });
+  const launchOpts = {
+    ...(exe ? { executablePath: exe } : {}),
+    args: ['--disable-crash-reporter', '--no-sandbox'],
+    env: { ...process.env, ...env, XDG_CONFIG_HOME: xdgConfig, XDG_CACHE_HOME: xdgCache },
+  };
+  const browser = await chromium.launch(launchOpts);
+  mkdirSync(plan.out, { recursive: true });
+  const minChange = plan.minChange ?? DEFAULT_MIN_CHANGE;
+  const profiles = plan.perf?.length ? plan.perf : fps ? perfProfiles() : [];
+  const routeList = plan.routes?.length ? plan.routes : [{ slug: 'home', url: plan.url, out: plan.out, shots: plan.shots }];
+  const differ = await makeDiffer(browser);
+  const routeManifests = {};
+  try {
+    for (const r of routeList) {
+      routeManifests[r.slug] = await captureRoute(browser, differ, r, plan, profiles);
     }
   } finally {
     await differ.close().catch(() => {});
-    await browser.close();
+    await browser.close().catch(() => {});
+    rmSync(xdgDir, { recursive: true, force: true });
   }
-  const manifest = { url: plan.url, takenAt: new Date().toISOString(), browser: exe || 'playwright-chromium', minChange, pages, motion, shots: results };
+  const primary = routeManifests[routeList[0].slug];
+  const manifest = {
+    url: plan.url,
+    urls: routeList.map((r) => r.url),
+    takenAt: new Date().toISOString(),
+    browser: exe || 'playwright-chromium',
+    waitUntil: plan.waitUntil || 'load',
+    minChange,
+    pages: primary.pages,
+    motion: primary.motion,
+    shots: primary.shots,
+    reducedMotion: primary.reducedMotion,
+    interactions: primary.interactions,
+    ...(routeList.length > 1 ? { routes: routeManifests } : {}),
+  };
   writeFileSync(path.join(plan.out, 'manifest.json'), JSON.stringify(manifest, null, 2));
   return manifest;
 }
@@ -577,12 +950,16 @@ function arg(name, argv) {
 }
 const list = (s, f = (x) => x) => (s ? s.split(',').map((x) => f(x.trim())).filter((x) => x !== '') : undefined);
 
-function report(m) {
-  const lines = [`${m.shots.filter((s) => s.file).length} görüntü → manifest.json`];
-  for (const [w, p] of Object.entries(m.pages)) {
+function reportRoute(label, m) {
+  const lines = [];
+  if (label) lines.push(`Rota [${label}] (${m.url}):`);
+  for (const [w, p] of Object.entries(m.pages || {})) {
     if (w === 'perf') continue;
-    const mo = m.motion[w];
+    const mo = m.motion?.[w];
     const extra = [];
+    if (p.networkErrors?.length) extra.push(`ağ hatası ${p.networkErrors.length}`);
+    if (p.brokenImages?.length) extra.push(`kırık görsel ${p.brokenImages.length}`);
+    if (p.a11ySummary?.total) extra.push(`a11y ${p.a11ySummary.critical} kritik/${p.a11ySummary.total} toplam`);
     if (mo) {
       extra.push(`faz ${mo.verifiedPhases}/${mo.totalPhases} doğrulandı${mo.static ? ' (fazlar arasında görsel değişim YOK)' : ''}`);
       if (mo.rewind) extra.push(`geri sarma ${mo.rewind.ok === null ? 'ölçülemedi' : mo.rewind.ok ? 'tutarlı' : 'TUTARSIZ'}`);
@@ -590,11 +967,28 @@ function report(m) {
     }
     lines.push(`  ${w}px: yatay taşma ${p.overflowX ? 'VAR' : 'yok'}, sayfa hatası ${p.consoleErrors.length}${extra.length ? `, ${extra.join(', ')}` : ''}`);
   }
-  for (const e of m.pages.perf || []) {
+  if (m.reducedMotion) {
+    lines.push(`  reduced-motion: ${m.reducedMotion.ok ? 'uygun' : `GİZLİ İÇERİK (${m.reducedMotion.hiddenElements.join(', ')})`}`);
+  }
+  for (const e of m.pages?.perf || []) {
     lines.push(`  perf ${e.profile} (${e.width}px, CPU ${e.cpuThrottle}×${e.throttled ? '' : ' uygulanamadı'}): FPS ort ${e.avg} / p5 ${e.p5}, düşen kare ${(e.droppedRatio * 100).toFixed(1)}%, ` +
       `kaydırmada uzun görev ${e.longTasks.scroll.count} (en uzun ${Math.round(e.longTasks.scroll.maxMs)} ms) → ${e.pass ? 'bütçe içinde' : `BÜTÇE DIŞI: ${e.failures.join('; ')}`}`);
   }
-  const unverified = m.shots.filter((s) => s.kind === 'phase' && !s.verified);
+  return lines;
+}
+
+function report(m) {
+  const totalShots = m.routes
+    ? Object.values(m.routes).reduce((s, r) => s + r.shots.filter((x) => x.file).length, 0)
+    : m.shots.filter((s) => s.file).length;
+  const lines = [`${totalShots} görüntü → manifest.json`];
+  if (m.routes) {
+    for (const [slug, rm] of Object.entries(m.routes)) lines.push(...reportRoute(slug, rm));
+  } else {
+    lines.push(...reportRoute('', m));
+  }
+  const allShots = m.routes ? Object.values(m.routes).flatMap((r) => r.shots) : m.shots;
+  const unverified = allShots.filter((s) => s.kind === 'phase' && !s.verified);
   if (unverified.length) {
     const reasons = [...new Set(unverified.flatMap((s) => s.reasons))].join(', ');
     lines.push(`  Uyarı: ${unverified.length} faz görüntüsü doğrulanmadı (${reasons}). Bu fazlarda hareket kanıtlanmış sayılmaz.`);
@@ -613,9 +1007,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     process.exit(0);
   }
   const url = arg('--url', argv);
+  const urls = list(arg('--urls', argv));
   const out = arg('--out', argv);
-  if (!url || !out) {
-    console.error('Kullanım: capture.mjs --url <url> --out <dizin> [--widths …] [--selectors …] [--hero …] [--phases …] [--expect sahne.json] [--interrupt-at 0.5] [--min-change 0.002] [--perf] [--cpu-throttle 4] [--low-end] [--plan] [--install-tools]');
+  if ((!url && !urls?.length) || !out) {
+    console.error('Kullanım: capture.mjs (--url <url> | --urls <u1,u2>) --out <dizin> [--widths …] [--selectors …] [--hero …] [--phases …|none] [--wait-until load|domcontentloaded|networkidle] [--settle-ms 350] [--reduced-motion] [--a11y|--no-a11y] [--interact …] [--expect sahne.json] [--interrupt-at 0.5] [--min-change 0.002] [--perf] [--cpu-throttle 4] [--low-end] [--plan] [--install-tools]');
     process.exit(64);
   }
   let expect = null;
@@ -632,11 +1027,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     const v = arg(name, argv);
     return v === undefined ? fallback : Number(v);
   };
+  const rawPhases = arg('--phases', argv);
+  const phases = rawPhases === 'none' ? [] : (list(rawPhases, Number) || DEFAULT_PHASES);
   const plan = buildPlan({
     url,
+    urls,
     out: path.resolve(out),
     widths: list(arg('--widths', argv), Number) || DEFAULT_WIDTHS,
-    phases: list(arg('--phases', argv), Number) || DEFAULT_PHASES,
+    phases,
     selectors: list(arg('--selectors', argv)) || [],
     hero: arg('--hero', argv),
     expect,
@@ -645,6 +1043,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     perf: argv.includes('--perf') || argv.includes('--fps'),
     cpuThrottle: num('--cpu-throttle', 4),
     lowEnd: argv.includes('--low-end'),
+    waitUntil: arg('--wait-until', argv) || 'load',
+    settleMs: num('--settle-ms', 350),
+    reducedMotion: argv.includes('--reduced-motion'),
+    a11y: !argv.includes('--no-a11y'),
+    interact: list(arg('--interact', argv)) || [],
   });
   if (argv.includes('--plan')) {
     console.log(JSON.stringify(plan, null, 2));

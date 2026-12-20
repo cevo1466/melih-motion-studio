@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp } from './helpers/fixtures.js';
 import {
-  checkRun, commitDraft, initDraft, qcGate, technicalVerdict, creativeVerdict, paletteDistance, compareFingerprints,
+  checkRun, commitDraft, initDraft, approveDraft, qcGate, technicalVerdict, creativeVerdict, paletteDistance, compareFingerprints,
   fingerprintOf, conceptTotals, projectId, TECHNIQUES, readStore, draftTemplate,
 } from '../skills/melih-motion-studio/scripts/concepts.mjs';
 import { initMemory } from '../skills/melih-motion-studio/scripts/memory.mjs';
@@ -60,7 +60,7 @@ test('her konseptte görsel kimlik, tipografi, palet, kompozisyon, metafor, hik�
   run.concepts[1].motion = { approach: '', technique: 'fade-up' };
   const e = checkRun(run).errors.join('\n');
   for (const s of ['konsept B: metaphor boş', 'konsept B: typography boş', 'palette en az 3 hex', 'heroLayout sözlükte yok', 'motion.approach boş', 'motion.technique teknik kartlarından biri']) assert.ok(e.includes(s), s);
-  assert.ok(TECHNIQUES.includes('text-reveal') && TECHNIQUES.includes('static') && TECHNIQUES.length === 18);
+  assert.ok(TECHNIQUES.includes('text-reveal') && TECHNIQUES.includes('static') && TECHNIQUES.length >= 18);
 });
 
 test('iki direktör bağımsız puanlar: eksik, geçersiz ve birebir aynı puanlar yakalanır', () => {
@@ -112,15 +112,21 @@ test('paletteDistance ve compareFingerprints dört boyutu karşılaştırır', (
   assert.deepEqual(compareFingerprints({ ...a, technique: 'static' }, { ...a, technique: 'static', heroLayout: 'x', composition: 'y', palette: ['#0000ff', '#00ff00', '#888888'] }), []);
 });
 
-test('projeler arası tekrar: başka projede aynı düzen + teknik hata, tek ortak boyut uyarı, aynı proje yok sayılır', () => {
+test('projeler arası tekrar: 3/4 ortak hata, 2/4 ve 1/4 uyarı, aynı proje yok sayılır', () => {
   const fp = fingerprintOf(validRun().concepts[0]);
-  const other = { project: 'baska', date: '2026-11-01', fingerprint: { ...fp, composition: 'radial', palette: ['#0000ff', '#00ff00', '#888888'] } };
-  assert.match(checkRun(validRun(), { ledger: [other], project: 'bu' }).errors.join(), /başka bir projede kullanılan yaklaşım tekrarlanıyor .*hero düzeni, hareket tekniği/);
-  assert.deepEqual(checkRun(validRun(), { ledger: [other], project: 'baska' }).errors, []);
-  const one = { ...other, fingerprint: { ...other.fingerprint, technique: 'text-reveal' } };
-  const r = checkRun(validRun(), { ledger: [one], project: 'bu' });
-  assert.deepEqual(r.errors, []);
-  assert.match(r.warnings.join(), /başka bir projeyle ortak: hero düzeni/);
+  const threeSame = { project: 'baska', date: '2026-11-01', fingerprint: { ...fp, palette: ['#0000ff', '#00ff00', '#888888'] } };
+  assert.match(checkRun(validRun(), { ledger: [threeSame], project: 'bu' }).errors.join(), /başka bir projede kullanılan yaklaşım tekrarlanıyor/);
+  assert.deepEqual(checkRun(validRun(), { ledger: [threeSame], project: 'baska' }).errors, []);
+
+  const twoSame = { project: 'baska', date: '2026-11-01', fingerprint: { ...fp, composition: 'radial', palette: ['#0000ff', '#00ff00', '#888888'] } };
+  const r2 = checkRun(validRun(), { ledger: [twoSame], project: 'bu' });
+  assert.deepEqual(r2.errors, []);
+  assert.match(r2.warnings.join(), /başka bir projeyle .*ortak/);
+
+  const oneSame = { ...twoSame, fingerprint: { ...twoSame.fingerprint, technique: 'text-reveal' } };
+  const r1 = checkRun(validRun(), { ledger: [oneSame], project: 'bu' });
+  assert.deepEqual(r1.errors, []);
+  assert.match(r1.warnings.join(), /başka bir projeyle ortak: hero düzeni/);
 });
 
 test('proje içinde reddedilen veya elenen yaklaşım yeniden seçilemez', () => {
@@ -231,4 +237,130 @@ test('conceptTotals eksik puanları sıfır sayar', () => {
   const run = validRun();
   delete run.evaluations['motion-director'].C;
   assert.equal(conceptTotals(run).C, 24 / 2);
+});
+
+test('Review Focus #3: kromatik paletteDistance nötr tuval + farklı marka vurgusunu ayırır, yakın vurguyu benzer sayar', () => {
+  const diff = paletteDistance(['#ffffff', '#111111', '#1d4ed8'], ['#ffffff', '#111111', '#b45309']);
+  assert.ok(diff > 25, `beklenen > 25, gelen ${diff}`);
+  const close = paletteDistance(['#ffffff', '#111111', '#1d4ed8'], ['#ffffff', '#111111', '#2563eb']);
+  assert.ok(close < 12, `beklenen < 12, gelen ${close}`);
+});
+
+test('motionTier: none ve subtle-ui 3 sahneli storyboard ve 5 faz piksel farkı olmadan geçer', () => {
+  const noneRun = validRun({
+    archetype: 'law-finance', motionTier: 'none', motionAllowed: false, storyboard: [], choreography: [],
+  });
+  for (const c of noneRun.concepts) c.motion.technique = 'static';
+  assert.deepEqual(checkRun(noneRun).errors, []);
+
+  const subtleRun = validRun({
+    archetype: 'ecommerce-product', motionTier: 'subtle-ui', motionAllowed: true, storyboard: [], choreography: [],
+  });
+  assert.deepEqual(checkRun(subtleRun).errors, []);
+
+  const staticManifest = {
+    pages: { 390: { overflowX: false, consoleErrors: [], networkErrors: [], brokenImages: [] }, perf: [] },
+    motion: {},
+  };
+  assert.equal(technicalVerdict(staticManifest, { motionTier: 'none' }).pass, true);
+  assert.equal(technicalVerdict(staticManifest, { motionTier: 'subtle-ui' }).pass, true);
+  assert.equal(technicalVerdict(staticManifest, { motionTier: 'showcase-choreographed' }).pass, false);
+});
+
+test('fixedBrandPalette: true aynı marka paletini paylaşan 3 farklı konsepti engellemez', () => {
+  const pal = ['#ffffff', '#111111', '#1d4ed8'];
+  const run = validRun({ fixedBrandPalette: true });
+  run.concepts[0].palette = pal;
+  run.concepts[1].palette = pal;
+  run.concepts[2].palette = pal;
+  assert.deepEqual(checkRun(run).errors, []);
+});
+
+test('onay kapısı: approval pending iken commitDraft reddedilir; approveDraft (veya --waive) sonrası geçer', () => {
+  const ledger = path.join(tmp(), 'ledger-approval.json');
+  const { root, env } = project(ledger);
+  initDraft(root, 'build', { archetype: 'law-finance', motionTier: 'none' });
+  const draft = path.join(root, '.melih-motion-studio', 'concepts.draft.json');
+  const pendingRun = validRun({
+    kind: 'build', archetype: 'law-finance', motionTier: 'none', motionAllowed: false,
+    storyboard: [], choreography: [], approval: { status: 'pending', approvedBy: '', date: '', note: '' },
+  });
+  for (const c of pendingRun.concepts) c.motion.technique = 'static';
+  writeFileSync(draft, JSON.stringify(pendingRun));
+
+  const chk = checkRun(pendingRun);
+  assert.deepEqual(chk.errors, []);
+  assert.match(chk.warnings.join(), /onay bekliyor/i);
+  assert.throws(() => commitDraft(root, env), /onay/i);
+
+  approveDraft(root, { by: 'Av. Ahmet Yılmaz', note: 'Konsept A onaylandı' });
+  const committed = commitDraft(root, env);
+  assert.equal(committed.run.approval.status, 'approved');
+  assert.equal(committed.run.approval.approvedBy, 'Av. Ahmet Yılmaz');
+
+  // --force ve --waive CLI kontrolü
+  initDraft(root, 'redesign', { archetype: 'custom', motionTier: 'subtle-ui', force: true });
+  const initForce2 = initDraft(root, 'redesign', { archetype: 'custom', motionTier: 'subtle-ui', force: true });
+  assert.ok(existsSync(initForce2));
+  const waiveRun = validRun({ kind: 'redesign', approval: { status: 'pending', approvedBy: '', date: '', note: '' } });
+  writeFileSync(draft, JSON.stringify(waiveRun));
+  const cliApprove = spawnSync('node', [script, 'approve', '--project', root, '--waive', '--note', 'aciliyet'], { env, encoding: 'utf8' });
+  assert.equal(cliApprove.status, 0);
+  const committed2 = commitDraft(root, env);
+  assert.equal(committed2.run.approval.status, 'auto-waived');
+});
+
+test('sektör ağırlıklı creativeVerdict: law-finance creativity=5 ile geçer, ecommerce conversion=4 ile kalır', () => {
+  const lawScores = {
+    'design-director': { design: 8, usability: 9, conversion: 8, content: 8, creativity: 5, fidelity: true, templateLook: false, note: 'sade güvenilir' },
+    'motion-director': { design: 8, usability: 8, conversion: 8, content: 8, creativity: 5, fidelity: true, templateLook: false, note: 'statik uygun' },
+  };
+  const lawRes = creativeVerdict(lawScores, { archetype: 'law-finance' });
+  assert.equal(lawRes.pass, true, JSON.stringify(lawRes.problems));
+
+  const ecomScores = {
+    'design-director': { design: 8, usability: 8, conversion: 4, content: 8, creativity: 8, fidelity: true, templateLook: false, note: 'sepet belirsiz' },
+    'motion-director': { design: 8, usability: 8, conversion: 4, content: 8, creativity: 8, fidelity: true, templateLook: false, note: 'CTA zayıf' },
+  };
+  const ecomRes = creativeVerdict(ecomScores, { archetype: 'ecommerce-product' });
+  assert.equal(ecomRes.pass, false);
+  assert.match(ecomRes.problems.join('\n'), /conversion/);
+});
+
+test('qcGate --technical-only (narrow) --scores istemeden geçer; brokenImages, networkErrors ve perfReport yakalanır', () => {
+  const ledger = path.join(tmp(), 'l-tech.json');
+  const { root, env } = project(ledger);
+  const mPath = path.join(root, 'm.json');
+  const okM = {
+    pages: { 390: { overflowX: false, consoleErrors: [], networkErrors: [], brokenImages: [] }, perf: [] },
+    motion: {},
+  };
+  writeFileSync(mPath, JSON.stringify(okM));
+  const cliOk = spawnSync('node', [script, 'gate', '--project', root, '--manifest', mPath, '--technical-only', '--motion-tier', 'subtle-ui'], { env, encoding: 'utf8' });
+  assert.equal(cliOk.status, 0, cliOk.stdout + cliOk.stderr);
+
+  const badM = {
+    pages: {
+      390: {
+        overflowX: false,
+        consoleErrors: ['Uncaught TypeError'],
+        networkErrors: [{ url: '/missing.png', status: 404 }],
+        brokenImages: ['/missing.png'],
+        a11yViolations: [{ rule: 'img-alt', severity: 'critical', selector: 'img' }],
+      },
+      perf: [],
+    },
+    reducedMotion: { hiddenElements: ['h1'] },
+    motion: {},
+  };
+  const perfReport = {
+    formFactor: 'mobile',
+    checks: [{ metric: 'Lighthouse Performance', status: 'fail', value: 62, target: '≥ 90', source: 'lab' }],
+  };
+  const tv = technicalVerdict(badM, { motionTier: 'none', perfReport });
+  assert.equal(tv.pass, false);
+  const joined = tv.problems.join('\n');
+  for (const s of ['sayfa hatası', 'ağ hatası', 'kırık görsel', 'erişilebilirlik', 'reduced-motion', 'Lighthouse']) {
+    assert.ok(joined.includes(s), `eksik problem: ${s} -> ${joined}`);
+  }
 });

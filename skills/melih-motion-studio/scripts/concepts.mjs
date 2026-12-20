@@ -1,20 +1,23 @@
 #!/usr/bin/env node
 // Melih Motion Studio — Creative Concept Engine. Bağımlılıksız.
 //
-//   node concepts.mjs init   --project <kök> --kind build|redesign|hero   taslak: .melih-motion-studio/concepts.draft.json
-//   node concepts.mjs check  --project <kök> [--file taslak.json]           analiz, konseptler, puanlar, seçim, tekrar
-//   node concepts.mjs commit --project <kök>                                 kaydet, hafızaya yaz, parmak izini deftere ekle
-//   node concepts.mjs gate   --project <kök> --manifest qc/manifest.json --scores puan.json [--record]
+//   node concepts.mjs init    --project <kök> --kind build|redesign|hero [--archetype <id>] [--motion-tier <tier>] [--force]
+//   node concepts.mjs check   --project <kök> [--file taslak.json]
+//   node concepts.mjs approve --project <kök> --by "<onaylayan>" [--note "…"] | --waive [--note "…"]
+//   node concepts.mjs commit  --project <kök>
+//   node concepts.mjs gate    --project <kök> --manifest qc/manifest.json [--scores puan.json | --technical-only] [--archetype <id>] [--motion-tier <tier>] [--perf-report perf.json] [--record]
 //
-// Dar kapsamlı (narrow) ve audit işlerinde kullanılmaz. Ayrıntılar: references/creative-concept-engine.md
+// Dar kapsamlı (narrow) ve audit işlerinde konsept motoru çalışmaz; narrow QC için gate --technical-only kullanılır.
+// Ayrıntılar: references/creative-concept-engine.md
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MEMORY_DIR, appendTableRow, readFeedback, conceptFingerprint, findConcept } from './memory.mjs';
+import { ARCHETYPES, MOTION_TIERS, selectStrategy } from './strategy.mjs';
 
-export { findConcept };
+export { findConcept, ARCHETYPES, MOTION_TIERS };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const RUN_KINDS = ['build', 'redesign', 'hero'];
@@ -30,11 +33,12 @@ export const CONCEPT_FIELDS = ['name', 'thesis', 'metaphor', 'visualIdentity', '
 export const CRITERIA = { originality: 'Özgünlük', brandFit: 'Marka uyumu', visualQuality: 'Görsel kalite', storytelling: 'Hikâye anlatımı', usability: 'Kullanılabilirlik', performance: 'Performans' };
 export const DIRECTORS = ['design-director', 'motion-director'];
 export const ANALYSIS_FIELDS = ['brand', 'audience', 'valueProposition', 'proof', 'conversionGoal'];
-/** Awwwards jüri ağırlıkları (Design 40, Usability 30, Creativity 20, Content 10), 1–10 ölçeği. */
+/** Geriye dönük varsayılan Awwwards ağırlıkları (archetype belirtilmediğinde ve conversion yoksa). */
 export const CREATIVE_WEIGHTS = { design: 0.4, usability: 0.3, creativity: 0.2, content: 0.1 };
 export const CREATIVE_MIN_WEIGHTED = 7;
 export const CREATIVE_MIN_EACH = 6;
 export const PALETTE_DELTA_E = 12;
+const CHROMA_THRESHOLD = 8;
 const STORYBOARD_FIELDS = ['scene', 'element', 'purpose', 'from', 'to', 'timing', 'easing', 'trigger', 'mobile', 'reducedMotion'];
 
 const memDir = (root) => path.join(path.resolve(root), MEMORY_DIR);
@@ -63,31 +67,40 @@ function hexToLab(hex) {
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
 
-/** Saf işlev. İki paletin ortalama en yakın renk uzaklığı (CIE76 ΔE), iki yönde simetrik. */
+/**
+ * Saf işlev. İki paletin ortalama en yakın renk uzaklığı (CIE76 ΔE), iki yönde simetrik.
+ * Her iki palette de kromatik vurgu (C* >= 8) varsa nötr tuval/metin renkleri (beyaz/siyah/gri) elenir,
+ * böylece farklı marka vurguları nötr zemin paylaşımı yüzünden aynı sayılmaz.
+ */
 export function paletteDistance(a = [], b = []) {
   const A = a.map(hexToLab).filter(Boolean);
   const B = b.map(hexToLab).filter(Boolean);
   if (!A.length || !B.length) return Infinity;
+  const isChromatic = (lab) => Math.hypot(lab[1], lab[2]) >= CHROMA_THRESHOLD;
+  const cA = A.filter(isChromatic);
+  const cB = B.filter(isChromatic);
+  const useA = cA.length > 0 && cB.length > 0 ? cA : A;
+  const useB = cA.length > 0 && cB.length > 0 ? cB : B;
   const d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
   const near = (from, to) => from.reduce((s, p) => s + Math.min(...to.map((q) => d(p, q))), 0) / from.length;
-  return (near(A, B) + near(B, A)) / 2;
+  return (near(useA, useB) + near(useB, useA)) / 2;
 }
 
 export const fingerprintOf = conceptFingerprint;
 
 /** Saf işlev. Hangi boyutlarda aynı: hero düzeni, kompozisyon, hareket tekniği, renk paleti. */
-export function compareFingerprints(a, b) {
+export function compareFingerprints(a, b, { ignorePalette = false } = {}) {
   const same = [];
   if (a.heroLayout && a.heroLayout === b.heroLayout) same.push('hero düzeni');
   if (a.composition && a.composition === b.composition) same.push('kompozisyon');
   if (a.technique && a.technique !== 'static' && a.technique === b.technique) same.push('hareket tekniği');
-  if (paletteDistance(a.palette, b.palette) < PALETTE_DELTA_E) same.push('renk paleti');
+  if (!ignorePalette && paletteDistance(a.palette, b.palette) < PALETTE_DELTA_E) same.push('renk paleti');
   return same;
 }
 
 const isVocab = (v, list) => list.includes(v) || /^other:\S/.test(String(v || ''));
 
-/** Saf işlev. Her konsept için iki direktörün puan ortalamalarının toplamı (en çok 60). */
+/** Saf işlev. Her konsept için iki direktörün puan ortalamalarının toplamı (en çok 30). */
 export function conceptTotals(run) {
   const totals = {};
   for (const c of run.concepts || []) {
@@ -97,6 +110,11 @@ export function conceptTotals(run) {
     }, 0) / DIRECTORS.length;
   }
   return totals;
+}
+
+function resolveEffectiveMotionTier(run) {
+  if (run?.motionTier) return run.motionTier;
+  return run?.motionAllowed === false ? 'none' : 'showcase-choreographed';
 }
 
 /**
@@ -109,6 +127,17 @@ export function checkRun(run, ctx = {}) {
   if (!run || typeof run !== 'object') return { errors: ['konsept turu okunamadı'], warnings };
   if (run.kind === 'narrow' || run.kind === 'audit') errors.push(`${run.kind} işlerinde Creative Concept Engine çalıştırılmaz`);
   else if (!RUN_KINDS.includes(run.kind)) errors.push(`kind şunlardan biri olmalı: ${RUN_KINDS.join(', ')}`);
+
+  if (run.archetype && !ARCHETYPES.includes(run.archetype)) {
+    errors.push(`archetype geçersiz (${run.archetype}); beklenen: ${ARCHETYPES.join(', ')}`);
+  }
+  if (run.motionTier && !MOTION_TIERS.includes(run.motionTier)) {
+    errors.push(`motionTier geçersiz (${run.motionTier}); beklenen: ${MOTION_TIERS.join(', ')}`);
+  }
+
+  const effectiveMotionTier = resolveEffectiveMotionTier(run);
+  const motionAllowed = run.motionAllowed !== false && effectiveMotionTier !== 'none';
+  const requiresStoryboard = motionAllowed && (effectiveMotionTier === 'editorial-reveal' || effectiveMotionTier === 'showcase-choreographed');
 
   // 1. Analiz: marka, hedef kitle, rakipler, değer önerisi, somut kanıt, dönüşüm hedefi.
   const a = run.analysis || {};
@@ -127,7 +156,6 @@ export function checkRun(run, ctx = {}) {
   if (concepts.length < MIN_CONCEPTS) errors.push(`en az ${MIN_CONCEPTS} konsept gerekli (${concepts.length} var)`);
   const ids = concepts.map((c) => c.id);
   if (new Set(ids).size !== ids.length || ids.some((id) => !filled(id))) errors.push('her konseptin benzersiz bir id değeri olmalı');
-  const motionAllowed = run.motionAllowed !== false;
   for (const c of concepts) {
     const tag = `konsept ${c.id ?? '?'}`;
     for (const f of CONCEPT_FIELDS) if (!filled(c[f])) errors.push(`${tag}: ${f} boş`);
@@ -138,9 +166,10 @@ export function checkRun(run, ctx = {}) {
     if (!TECHNIQUES.includes(c.motion?.technique)) errors.push(`${tag}: motion.technique teknik kartlarından biri olmalı (${c.motion?.technique ?? 'yok'})`);
     if (!motionAllowed && c.motion?.technique !== 'static') errors.push(`${tag}: kullanıcı hareket istemedi; motion.technique "static" olmalı`);
   }
+  const ignorePalette = Boolean(run.fixedBrandPalette);
   for (let i = 0; i < concepts.length; i++) {
     for (let j = i + 1; j < concepts.length; j++) {
-      const same = compareFingerprints(fingerprintOf(concepts[i]), fingerprintOf(concepts[j]));
+      const same = compareFingerprints(fingerprintOf(concepts[i]), fingerprintOf(concepts[j]), { ignorePalette });
       if (same.length >= 2) errors.push(`konsept ${concepts[i].id} ve ${concepts[j].id} gerçekten farklı değil (aynı: ${same.join(', ')})`);
     }
   }
@@ -179,28 +208,33 @@ export function checkRun(run, ctx = {}) {
     errors.push(`seçilen konsept ${sel.id} en yüksek puanlı değil (${totals[sel.id]} < ${best}); selection.override ile nedenini yazın`);
   }
 
-  // 5. Seçilen konsept için art direction, storyboard ve koreografi.
+  // 5. Seçilen konsept için art direction; storyboard ve koreografi yalnızca editorial-reveal / showcase-choreographed için zorunlu.
   const ad = run.artDirection || {};
   for (const f of ['summary', 'typeScale', 'colorTokens', 'layout', 'imagery']) if (!filled(ad[f])) errors.push(`artDirection.${f} boş`);
   const refs = Array.isArray(ad.references) ? ad.references : [];
-  if (!refs.length) errors.push('artDirection.references: en az bir kalite referansı (Awwwards, Supahero, CSS Design Awards düzeyi) gerekli');
+  if (!refs.length) errors.push('artDirection.references: en az bir kalite referansı (sektöre uygun veya Awwwards/Supahero düzeyi) gerekli');
   for (const [i, r] of refs.entries()) {
     if (!/^https?:\/\//.test(r?.url || '') || !filled(r?.principle) || typeof r?.live !== 'boolean') errors.push(`artDirection.references[${i}]: url, principle ve live (true/false) gerekli`);
   }
   const board = Array.isArray(run.storyboard) ? run.storyboard : [];
-  if (board.length < 3) errors.push('storyboard en az 3 sahne içermeli (başlangıç, gelişme, sonuç)');
+  if (requiresStoryboard && board.length < 3) errors.push('storyboard en az 3 sahne içermeli (başlangıç, gelişme, sonuç)');
   for (const [i, s] of board.entries()) {
     const miss = STORYBOARD_FIELDS.filter((f) => !filled(s?.[f]));
     if (miss.length) errors.push(`storyboard[${i}] eksik alan: ${miss.join(', ')}`);
   }
   const chor = Array.isArray(run.choreography) ? run.choreography : [];
-  if (chor.length < 2) errors.push('choreography en az 2 öğe içermeli (ne önde, ne arkada, ne sabit)');
+  if (requiresStoryboard && chor.length < 2) errors.push('choreography en az 2 öğe içermeli (ne önde, ne arkada, ne sabit)');
   for (const [i, c] of chor.entries()) {
     if (!filled(c?.element) || !filled(c?.role) || !Number.isFinite(c?.startMs) || !Number.isFinite(c?.durationMs)) errors.push(`choreography[${i}]: element, role, startMs ve durationMs gerekli`);
   }
-  if (motionAllowed && chor.length && !chor.some((c) => c?.role === 'lead')) warnings.push('choreography içinde role: "lead" yok; hareketi kimin başlattığı belirsiz');
+  if (requiresStoryboard && chor.length && !chor.some((c) => c?.role === 'lead')) warnings.push('choreography içinde role: "lead" yok; hareketi kimin başlattığı belirsiz');
 
-  // 6. Tekrar önleme: proje içi reddedilenler ve projeler arası defter.
+  // Onay durumu uyarısı (commitDraft onay yoksa kesin reddeder).
+  if (run.approval?.status === 'pending') {
+    warnings.push('konsept onay bekliyor (commit öncesi concepts.mjs approve --by "<onaylayan>" çalıştırın)');
+  }
+
+  // 6. Tekrar önleme: proje içi reddedilenler ve projeler arası defter (3/4 engel, 2/4 ve 1/4 uyarı).
   const chosen = concepts.find((c) => c.id === sel.id);
   if (chosen) {
     const fp = fingerprintOf(chosen);
@@ -214,7 +248,8 @@ export function checkRun(run, ctx = {}) {
     }
     for (const e of (ctx.ledger || []).filter((x) => x.project !== ctx.project)) {
       const same = compareFingerprints(fp, e.fingerprint);
-      if (same.length >= 2) errors.push(`başka bir projede kullanılan yaklaşım tekrarlanıyor (${e.date}; aynı: ${same.join(', ')})`);
+      if (same.length >= 3) errors.push(`başka bir projede kullanılan yaklaşım tekrarlanıyor (${e.date}; aynı: ${same.join(', ')})`);
+      else if (same.length === 2) warnings.push(`başka bir projeyle 2 boyutta ortak: ${same.join(', ')} (${e.date})`);
       else if (same.length === 1) warnings.push(`başka bir projeyle ortak: ${same[0]} (${e.date})`);
     }
   }
@@ -235,15 +270,22 @@ export function contextFor(root, env = process.env) {
   return { history: readStore(root).runs, feedback: readFeedback(root), ledger: readLedger(env), project: projectId(root) };
 }
 
-export function draftTemplate(kind) {
+export function draftTemplate(kind, { archetype = 'custom', motionTier = null } = {}) {
+  const strategy = selectStrategy({ archetype, scope: kind, userOverrides: motionTier ? { motionTier } : {} });
+  const tier = motionTier || strategy.motionTier;
   const concept = (id) => ({
     id, name: '', thesis: '', metaphor: '', visualIdentity: '', typography: '', palette: ['#000000', '#777777', '#ffffff'],
-    composition: '', heroLayout: '', storytelling: '', motion: { approach: '', technique: '' },
+    composition: '', heroLayout: '', storytelling: '', motion: { approach: '', technique: tier === 'none' ? 'static' : '' },
   });
   const scores = Object.fromEntries(Object.keys(CRITERIA).map((k) => [k, 0]));
   const evaluation = Object.fromEntries(['A', 'B', 'C'].map((id) => [id, { ...scores, note: '' }]));
   return {
-    kind, date: today(), motionAllowed: true,
+    kind, date: today(),
+    archetype: strategy.archetype,
+    motionTier: tier,
+    motionAllowed: tier !== 'none',
+    fixedBrandPalette: false,
+    approval: { status: 'pending', approvedBy: '', date: '', note: '' },
     analysis: { brand: '', audience: '', competitors: [{ name: '', pattern: '', differentiation: '' }, { name: '', pattern: '', differentiation: '' }], valueProposition: '', proof: '', conversionGoal: '' },
     concepts: ['A', 'B', 'C'].map(concept),
     evaluations: { 'design-director': evaluation, 'motion-director': structuredClone(evaluation) },
@@ -255,17 +297,34 @@ export function draftTemplate(kind) {
   };
 }
 
-export function initDraft(root, kind) {
+export function initDraft(root, kind, { archetype = 'custom', motionTier = null, force = false } = {}) {
   if (!RUN_KINDS.includes(kind)) throw new Error(`--kind şunlardan biri olmalı: ${RUN_KINDS.join(', ')} (narrow ve audit işlerinde konsept motoru çalışmaz)`);
+  if (!ARCHETYPES.includes(archetype)) throw new Error(`--archetype geçersiz: ${archetype}`);
+  if (motionTier && !MOTION_TIERS.includes(motionTier)) throw new Error(`--motion-tier geçersiz: ${motionTier}`);
   const dir = memDir(root);
   if (!existsSync(dir)) throw new Error(`Hafıza yok: ${dir}. Önce: memory.mjs init`);
   const file = draftPath(root);
-  if (existsSync(file)) throw new Error(`Taslak zaten var: ${file}`);
-  writeFileSync(file, `${JSON.stringify(draftTemplate(kind), null, 2)}\n`);
+  if (existsSync(file) && !force) throw new Error(`Taslak zaten var: ${file} (üzerine yazmak için --force kullanın)`);
+  writeFileSync(file, `${JSON.stringify(draftTemplate(kind, { archetype, motionTier }), null, 2)}\n`);
   return file;
 }
 
-/** Denetimden geçen taslağı kaydeder; references.md ve design-decisions.md'ye yazar, parmak izini deftere ekler. */
+/** Taslak konsepti müşteri/kullanıcı onayıyla (veya açık istisna --waive ile) onaylar. */
+export function approveDraft(root, { by = '', note = '', waive = false } = {}) {
+  const file = draftPath(root);
+  const run = readJson(file, null);
+  if (!run) throw new Error(`Taslak yok: ${file}`);
+  if (!waive && !filled(by)) {
+    throw new Error('Onay için --by "<onaylayan>" gerekli (veya açık istisna için --waive)');
+  }
+  run.approval = waive
+    ? { status: 'auto-waived', approvedBy: filled(by) ? String(by).trim() : 'auto-waive', date: today(), note: String(note || 'Kullanıcı onaysız devamı açıkça istedi').trim() }
+    : { status: 'approved', approvedBy: String(by).trim(), date: today(), note: String(note || '').trim() };
+  writeFileSync(file, `${JSON.stringify(run, null, 2)}\n`);
+  return run.approval;
+}
+
+/** Denetimden ve onay kapısından geçen taslağı kaydeder; references.md ve design-decisions.md'ye yazar, parmak izini deftere ekler. */
 export function commitDraft(root, env = process.env) {
   const run = readJson(draftPath(root), null);
   if (!run) throw new Error(`Taslak yok: ${draftPath(root)}`);
@@ -274,6 +333,10 @@ export function commitDraft(root, env = process.env) {
     const err = new Error(`Taslak denetimden geçmedi:\n${r.errors.map((e) => `- ${e}`).join('\n')}`);
     err.result = r;
     throw err;
+  }
+  const status = run.approval?.status;
+  if (status !== 'approved' && status !== 'auto-waived') {
+    throw new Error('Konsept onayı olmadan commit yapılamaz. Önce: concepts.mjs approve --project <kök> --by "<onaylayan>" (veya açık istisna için --waive)');
   }
   const store = readStore(root);
   run.committedAt = new Date().toISOString();
@@ -297,48 +360,90 @@ export function commitDraft(root, env = process.env) {
   const dd = existsSync(ddFile) ? readFileSync(ddFile, 'utf8') : '# Tasarım kararları\n';
   const others = run.concepts.filter((c) => c.id !== chosen.id).map((c) => `${c.id} ${c.name}`).join(', ');
   writeFileSync(ddFile, appendTableRow(dd, 'Alınan tasarım kararları', ['Tarih', 'Karar', 'Gerekçe', 'Reddedilen alternatif'],
-    [run.date, `Konsept ${chosen.id} (${chosen.name}) seçildi`, run.selection.rationale, others]));
+    [run.date, `Konsept ${chosen.id} (${chosen.name}) seçildi [${run.approval.status}: ${run.approval.approvedBy}]`, run.selection.rationale, others]));
   let ledger = null;
   if (env.MMS_NO_LEDGER !== '1') {
     ledger = ledgerPath(env);
     const data = readJson(ledger, { schemaVersion: 1, entries: [] });
-    data.entries.push({ project: projectId(root), date: run.date, kind: run.kind, fingerprint: fingerprintOf(chosen) });
+    data.entries.push({ project: projectId(root), date: run.date, kind: run.kind, archetype: run.archetype || 'custom', fingerprint: fingerprintOf(chosen) });
     mkdirSync(path.dirname(ledger), { recursive: true });
     writeFileSync(ledger, `${JSON.stringify(data, null, 2)}\n`);
   }
   return { run, warnings: r.warnings, ledger };
 }
 
+function inspectRouteManifest(routeLabel, m, { requirePhases }, problems, notes) {
+  const prefix = routeLabel ? `[${routeLabel}] ` : '';
+  for (const [w, p] of Object.entries(m.pages || {})) {
+    if (w === 'perf') continue;
+    if (p.overflowX) problems.push(`${prefix}${w}px yatay taşma`);
+    if (p.consoleErrors?.length) problems.push(`${prefix}${w}px ${p.consoleErrors.length} sayfa hatası`);
+    if (p.networkErrors?.length) problems.push(`${prefix}${w}px ${p.networkErrors.length} ağ hatası (HTTP ≥400 / failed)`);
+    if (p.brokenImages?.length) problems.push(`${prefix}${w}px ${p.brokenImages.length} kırık görsel`);
+    const severeA11y = (p.a11yViolations || []).filter((v) => v.severity === 'critical' || v.severity === 'serious');
+    if (severeA11y.length) problems.push(`${prefix}${w}px ${severeA11y.length} kritik erişilebilirlik ihlali (${severeA11y.map((v) => v.rule).join(', ')})`);
+    const minorA11y = (p.a11yViolations || []).filter((v) => v.severity !== 'critical' && v.severity !== 'serious');
+    if (minorA11y.length) notes.push(`${prefix}${w}px ${minorA11y.length} küçük erişilebilirlik uyarısı`);
+  }
+  if (m.reducedMotion?.hiddenElements?.length) {
+    problems.push(`${prefix}prefers-reduced-motion altında gizli kalan içerik: ${m.reducedMotion.hiddenElements.join(', ')}`);
+  }
+  if (requirePhases) {
+    for (const [w, mo] of Object.entries(m.motion || {})) {
+      if (mo.verifiedPhases !== mo.totalPhases) problems.push(`${prefix}${w}px faz doğrulaması ${mo.verifiedPhases}/${mo.totalPhases}`);
+      if (mo.rewind?.ok === false) problems.push(`${prefix}${w}px geri sarma tutarsız`);
+      if (mo.interrupt?.ok === false) problems.push(`${prefix}${w}px yarıda kesme: ${mo.interrupt.reason}`);
+      if (mo.interrupt?.ok === null) notes.push(`${prefix}${w}px yarıda kesme ölçülemedi`);
+    }
+    if (!Object.keys(m.motion || {}).length) problems.push(`${prefix}manifest faz doğrulaması içermiyor (eski capture.mjs?)`);
+  }
+  const perf = m.pages?.perf || [];
+  if (!perf.length) notes.push(`${prefix}performans ölçülmedi (capture.mjs --perf)`);
+  for (const e of perf) if (!e.pass) problems.push(`${prefix}perf ${e.profile}: ${e.failures.join('; ')}`);
+}
+
 /**
- * Saf işlev. Teknik QC'yi capture.mjs manifest'inden çıkarır. Teknik geçiş tek başına görsel kalite sayılmaz.
+ * Saf işlev. Teknik QC'yi capture.mjs manifest'inden ve opsiyonel perf.mjs raporundan çıkarır.
+ * 5 faz piksel doğrulaması yalnızca editorial-reveal ve showcase-choreographed seviyelerinde zorunludur.
  */
-export function technicalVerdict(manifest, { motionAllowed = true } = {}) {
+export function technicalVerdict(manifest, { motionAllowed = true, motionTier = null, perfReport = null } = {}) {
   const problems = [];
   const notes = [];
-  for (const [w, p] of Object.entries(manifest.pages || {})) {
-    if (w === 'perf') continue;
-    if (p.overflowX) problems.push(`${w}px yatay taşma`);
-    if (p.consoleErrors?.length) problems.push(`${w}px ${p.consoleErrors.length} sayfa hatası`);
-  }
-  if (motionAllowed) {
-    for (const [w, m] of Object.entries(manifest.motion || {})) {
-      if (m.verifiedPhases !== m.totalPhases) problems.push(`${w}px faz doğrulaması ${m.verifiedPhases}/${m.totalPhases}`);
-      if (m.rewind?.ok === false) problems.push(`${w}px geri sarma tutarsız`);
-      if (m.interrupt?.ok === false) problems.push(`${w}px yarıda kesme: ${m.interrupt.reason}`);
-      if (m.interrupt?.ok === null) notes.push(`${w}px yarıda kesme ölçülemedi`);
+  const effectiveTier = motionTier || (motionAllowed === false ? 'none' : 'showcase-choreographed');
+  const requirePhases = motionAllowed !== false && (effectiveTier === 'editorial-reveal' || effectiveTier === 'showcase-choreographed');
+
+  if (manifest?.routes && Object.keys(manifest.routes).length > 0) {
+    for (const [slug, routeManifest] of Object.entries(manifest.routes)) {
+      inspectRouteManifest(slug, routeManifest, { requirePhases }, problems, notes);
     }
-    if (!Object.keys(manifest.motion || {}).length) problems.push('manifest faz doğrulaması içermiyor (eski capture.mjs?)');
+  } else {
+    inspectRouteManifest('', manifest || {}, { requirePhases }, problems, notes);
   }
-  const perf = manifest.pages?.perf || [];
-  if (!perf.length) notes.push('performans ölçülmedi (capture.mjs --perf)');
-  for (const e of perf) if (!e.pass) problems.push(`perf ${e.profile}: ${e.failures.join('; ')}`);
+
+  if (perfReport && Array.isArray(perfReport.checks)) {
+    for (const c of perfReport.checks) {
+      if (c.status === 'fail') {
+        problems.push(`Lighthouse (${perfReport.formFactor || 'lab'}) ${c.metric}: ${c.value} (hedef ${c.target})`);
+      }
+    }
+  }
   return { pass: problems.length === 0, problems, notes };
 }
 
-/** Saf işlev. İki direktörün yaratıcı kalite puanları (1–10, Awwwards ağırlıkları) ve konsepte sadakat. */
-export function creativeVerdict(scores) {
+/**
+ * Saf işlev. İki direktörün yaratıcı kalite puanları (1–10) ve konsepte sadakat.
+ * archetype verilirse sektör ağırlıkları (conversion dahil) ve sektör tabanları uygulanır;
+ * verilmezse geriye dönük 4'lü Awwwards ağırlıkları korunur.
+ */
+export function creativeVerdict(scores, { archetype = null } = {}) {
   const problems = [];
   const weighted = {};
+  const useSector = Boolean(archetype) || DIRECTORS.some((d) => scores?.[d]?.conversion !== undefined);
+  const strategy = useSector ? selectStrategy({ archetype: archetype || 'custom' }) : null;
+  const weights = strategy ? strategy.creativeWeights : CREATIVE_WEIGHTS;
+  const minWeighted = strategy ? strategy.creativeFloor : CREATIVE_MIN_WEIGHTED;
+  const criterionFloors = strategy ? strategy.criterionFloors : null;
+
   for (const dir of DIRECTORS) {
     const s = scores?.[dir];
     if (!s) {
@@ -346,29 +451,33 @@ export function creativeVerdict(scores) {
       continue;
     }
     let total = 0;
-    for (const [k, w] of Object.entries(CREATIVE_WEIGHTS)) {
+    for (const [k, w] of Object.entries(weights)) {
       const v = s[k];
       if (!Number.isFinite(v) || v < 1 || v > 10) {
         problems.push(`${dir}: ${k} 1–10 arasında olmalı`);
         continue;
       }
-      if (v < CREATIVE_MIN_EACH) problems.push(`${dir}: ${k} ${v} < ${CREATIVE_MIN_EACH}`);
+      const floor = criterionFloors ? (criterionFloors[k] ?? CREATIVE_MIN_EACH) : CREATIVE_MIN_EACH;
+      if (v < floor) problems.push(`${dir}: ${k} ${v} < ${floor}`);
       total += v * w;
     }
     weighted[dir] = Math.round(total * 100) / 100;
-    if (total < CREATIVE_MIN_WEIGHTED) problems.push(`${dir}: ağırlıklı yaratıcı puan ${weighted[dir]} < ${CREATIVE_MIN_WEIGHTED}`);
+    if (total < minWeighted) problems.push(`${dir}: ağırlıklı yaratıcı puan ${weighted[dir]} < ${minWeighted}`);
     if (s.fidelity !== true) problems.push(`${dir}: uygulama seçilen konsepte sadık değil${filled(s.fidelityNote) ? ` (${s.fidelityNote})` : ''}`);
     if (s.templateLook === true) problems.push(`${dir}: sonuç şablon/AI görünümünde`);
     if (!filled(s.note)) problems.push(`${dir}: yaratıcı değerlendirme gerekçesi (note) yok`);
   }
-  return { pass: problems.length === 0, problems, weighted };
+  return { pass: problems.length === 0, problems, weighted, weights };
 }
 
-/** QC kapısı: teknik VE yaratıcı kalite birlikte geçmeli. */
+/** QC kapısı: tam işlerde teknik VE yaratıcı kalite birlikte geçmeli; narrow işlerde --technical-only. */
 export function qcGate(manifest, scores, opts = {}) {
   const technical = technicalVerdict(manifest, opts);
-  const creative = creativeVerdict(scores);
-  return { pass: technical.pass && creative.pass, technical, creative };
+  if (opts.technicalOnly) {
+    return { pass: technical.pass, technicalOnly: true, technical, creative: null };
+  }
+  const creative = creativeVerdict(scores, { archetype: opts.archetype || null });
+  return { pass: technical.pass && creative.pass, technicalOnly: false, technical, creative };
 }
 
 function arg(name, argv) {
@@ -382,12 +491,24 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const project = arg('--project', rest) || process.cwd();
   try {
     if (cmd === 'init') {
-      console.log(`Taslak oluşturuldu: ${initDraft(project, arg('--kind', rest))}`);
+      const file = initDraft(project, arg('--kind', rest), {
+        archetype: arg('--archetype', rest) || 'custom',
+        motionTier: arg('--motion-tier', rest) || null,
+        force: rest.includes('--force'),
+      });
+      console.log(`Taslak oluşturuldu: ${file}`);
     } else if (cmd === 'check') {
       const file = arg('--file', rest) || draftPath(project);
       const r = checkRun(readJson(file, null), contextFor(project));
       console.log([list('Hatalar:', r.errors), list('Uyarılar:', r.warnings), `Toplam puanlar: ${JSON.stringify(r.totals)}`].filter(Boolean).join('\n'));
       process.exit(r.errors.length ? 1 : 0);
+    } else if (cmd === 'approve') {
+      const ap = approveDraft(project, {
+        by: arg('--by', rest) || '',
+        note: arg('--note', rest) || '',
+        waive: rest.includes('--waive'),
+      });
+      console.log(`Konsept taslağı onaylandı: ${ap.status} (${ap.approvedBy}, ${ap.date})`);
     } else if (cmd === 'commit') {
       const r = commitDraft(project);
       console.log(`Konsept ${r.run.selection.id} kaydedildi → ${storePath(project)}${r.ledger ? `; parmak izi defterde: ${r.ledger}` : ''}`);
@@ -395,15 +516,35 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     } else if (cmd === 'gate') {
       const manifestFile = arg('--manifest', rest);
       const scoresFile = arg('--scores', rest);
-      if (!manifestFile || !scoresFile) throw new Error('--manifest ve --scores gerekli');
+      const technicalOnly = rest.includes('--technical-only');
+      if (!manifestFile || (!technicalOnly && !scoresFile)) {
+        throw new Error('--manifest ve (--scores veya --technical-only) gerekli');
+      }
       const store = readStore(project);
       const run = store.runs[store.runs.length - 1];
-      const g = qcGate(readJson(manifestFile, {}), readJson(scoresFile, {}), { motionAllowed: run ? run.motionAllowed !== false : true });
-      console.log([
-        `QC kapısı: ${g.pass ? 'GEÇTİ' : 'KALDI'}`,
-        `Teknik: ${g.technical.pass ? 'geçti' : 'kaldı'}`, list('  Sorunlar:', g.technical.problems), list('Notlar:', g.technical.notes),
-        `Yaratıcı kalite: ${g.creative.pass ? 'geçti' : 'kaldı'} ${JSON.stringify(g.creative.weighted)}`, list('  Sorunlar:', g.creative.problems),
-      ].filter(Boolean).join('\n'));
+      const perfFile = arg('--perf-report', rest);
+      const perfReport = perfFile ? readJson(perfFile, null) : null;
+      const g = qcGate(
+        readJson(manifestFile, {}),
+        technicalOnly ? null : readJson(scoresFile, {}),
+        {
+          technicalOnly,
+          motionAllowed: run ? run.motionAllowed !== false : true,
+          motionTier: arg('--motion-tier', rest) || run?.motionTier || null,
+          archetype: arg('--archetype', rest) || run?.archetype || null,
+          perfReport,
+        },
+      );
+      const lines = [
+        `QC kapısı: ${g.pass ? 'GEÇTİ' : 'KALDI'}${technicalOnly ? ' (yalnızca teknik / narrow)' : ''}`,
+        `Teknik: ${g.technical.pass ? 'geçti' : 'kaldı'}`,
+        list('  Sorunlar:', g.technical.problems),
+        list('Notlar:', g.technical.notes),
+      ];
+      if (!technicalOnly && g.creative) {
+        lines.push(`Yaratıcı kalite: ${g.creative.pass ? 'geçti' : 'kaldı'} ${JSON.stringify(g.creative.weighted)}`, list('  Sorunlar:', g.creative.problems));
+      }
+      console.log(lines.filter(Boolean).join('\n'));
       if (rest.includes('--record')) {
         if (!run) throw new Error('Kaydedilmiş konsept turu yok; --record kullanılamaz');
         run.qc = [...(run.qc || []), { date: new Date().toISOString(), manifest: manifestFile, ...g }];
@@ -411,7 +552,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
       }
       process.exit(g.pass ? 0 : 1);
     } else {
-      console.error('Kullanım: concepts.mjs <init|check|commit|gate> --project <kök> [--kind build|redesign|hero] [--file …] [--manifest … --scores … --record]');
+      console.error('Kullanım: concepts.mjs <init|check|approve|commit|gate> --project <kök> [--kind build|redesign|hero] [--archetype <id>] [--motion-tier <tier>] [--force] [--by … | --waive] [--file …] [--manifest … (--scores … | --technical-only) --perf-report … --record]');
       process.exit(64);
     }
   } catch (err) {

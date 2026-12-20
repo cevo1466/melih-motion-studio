@@ -2,8 +2,14 @@
 
 > Bu dosya Melih Motion Studio proje hafızasının parçasıdır. Yalnızca bu projeye aittir.
 
+## Sektör ve strateji
+- Sektör / Arketip:
+- Motion Tier:
+- Sabit marka paleti:
+- Yasal / sektörel kısıtlar (KVKK, baro, sağlık, finans vb.):
+
 ## Marka değerlendirmesi
-Hero ve konsept çalışmasından önce doldurulur (`memory.mjs check` boş alanları reddeder). Bilinmeyen bilgi uydurulmaz, "doğrulanmalı" yazılır.
+Hero ve konsept çalışmasından önce doldurulur (`memory.mjs check` boş veya çöp değerleri reddeder). Bilinmeyen bilgi uydurulmaz, "doğrulanmalı" yazılır.
 - Hedef kitle:
 - Ürün vaadi:
 - Somut kanıt (kaynakla):
@@ -25,4 +31,4 @@ Hero ve konsept çalışmasından önce doldurulur (`memory.mjs check` boş alan
 - Ana eylem (CTA):
 
 ## Doğrulanmış bilgiler
-Yalnızca kaynağı belli bilgiler: müşteri, istatistik, ödül. Uydurma bilgi yazılmaz.
+Yalnızca kaynağı belli bilgiler: müşteri, istatistik, ödül, adres, telefon. Uydurma bilgi yazılmaz.

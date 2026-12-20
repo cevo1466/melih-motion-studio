@@ -5,8 +5,9 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
+import * as http from 'node:http';
 import { tmp } from './helpers/fixtures.js';
-import { buildPlan, seekInPage, interruptInPage, resolvePlaywright, capture, DEFAULT_WIDTHS, diffPixels, evaluateChecks, checksForPhase,
+import { buildPlan, seekInPage, interruptInPage, auditA11yInPage, resolvePlaywright, capture, DEFAULT_WIDTHS, diffPixels, evaluateChecks, checksForPhase,
   verifyPhases, judgeInterrupt, evaluatePerf, summarizeFrames, summarizeLongTasks, perfProfiles } from '../skills/melih-motion-studio/scripts/capture.mjs';
 
 const script = fileURLToPath(new URL('../skills/melih-motion-studio/scripts/capture.mjs', import.meta.url));
@@ -196,4 +197,134 @@ test('--plan geri sarma ve yarıda kesme çekimlerini, --perf iki profili ekler'
   assert.equal(plan.shots.filter((s) => s.kind === 'rewind').length, 1);
   assert.deepEqual(plan.shots.filter((s) => s.kind === 'interrupt').map((s) => s.phase), [0.5]);
   assert.deepEqual(plan.perf.map((p) => p.name), ['desktop', 'mobile']);
+});
+
+test('--urls çoklu rota planı ve --phases none statik plan üretir', () => {
+  const out = execFileSync('node', [script, '--urls', 'http://localhost:3000/,http://localhost:3000/pricing', '--out', tmp(), '--plan', '--widths', '390', '--phases', 'none', '--reduced-motion']).toString();
+  const plan = JSON.parse(out);
+  assert.equal(plan.routes.length, 2);
+  assert.deepEqual(plan.routes.map((r) => r.slug), ['home', 'pricing']);
+  assert.deepEqual(plan.phases, []);
+  assert.equal(plan.shots.filter((s) => s.kind === 'phase' || s.kind === 'rewind' || s.kind === 'interrupt').length, 0);
+  assert.equal(plan.waitUntil, 'load');
+  assert.equal(plan.reducedMotion, true);
+});
+
+test('seekInPage: heroSelector verildiğinde ilgili ScrollTrigger örneğini tercih eder', async () => {
+  const heroEl = { id: 'hero', contains: () => false };
+  const otherEl = { id: 'other', contains: () => false };
+  let y = null;
+  const st = {
+    getAll: () => [
+      { trigger: otherEl, start: 0, end: 100 },
+      { trigger: heroEl, start: 500, end: 900 },
+    ],
+    update() {},
+  };
+  const method = await withGlobals(
+    {
+      window: { ScrollTrigger: st, scrollTo: (_, v) => (y = v) },
+      document: { querySelector: (sel) => (sel === '.hero' ? heroEl : null) },
+    },
+    () => seekInPage(0.5, '.hero'),
+  );
+  assert.equal(method, 'scrolltrigger');
+  assert.equal(y, 700);
+});
+
+test('Review Focus #5 (gerçek tarayıcı): açık SSE/HMR soketi, 404 kırık görsel, console.error, a11y, reduced-motion, çoklu URL ve eksik --hero', { skip: skipPw }, async () => {
+  const openSockets = new Set();
+  const server = http.createServer((req, res) => {
+    if (req.url === '/hmr') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write(': connected\n\n');
+      openSockets.add(res);
+      req.on('close', () => openSockets.delete(res));
+      return;
+    }
+    if (req.url === '/missing.png') {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('not found');
+      return;
+    }
+    if (req.url === '/about') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end('<!doctype html><html lang="tr"><head><title>Hakkında</title></head><body><main><h1>Hakkımızda</h1><p style="color:#111;background:#fff">Güvenilir içerik</p></main></body></html>');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html>
+      <html>
+        <head>
+          <title>HMR & QC Test</title>
+          <style>
+            body { margin: 0; background: #ffffff; color: #111111; }
+            .low-contrast { color: #dddddd; background: #ffffff; }
+            @media (prefers-reduced-motion: reduce) {
+              h1 { opacity: 0; }
+            }
+          </style>
+        </head>
+        <body>
+          <h1>Ana Başlık</h1>
+          <p class="low-contrast">Düşük kontrastlı metin</p>
+          <img src="/missing.png">
+          <button class="empty-btn"></button>
+          <button id="toggle" aria-expanded="false" onclick="this.setAttribute('aria-expanded','true')">Menü</button>
+          <script>
+            new EventSource('/hmr');
+            console.error('boom-runtime-error');
+          </script>
+        </body>
+      </html>`);
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const t0 = Date.now();
+    const out = tmp();
+    const plan = buildPlan({
+      urls: [`${base}/`, `${base}/about`],
+      out,
+      widths: [390],
+      phases: [0, 1],
+      hero: '.nonexistent-hero',
+      reducedMotion: true,
+      a11y: true,
+      interact: ['#toggle'],
+      settleMs: 150,
+    });
+    const m = await capture(plan);
+    const elapsed = Date.now() - t0;
+    assert.ok(elapsed < 10000, `HMR soketinde takılmamalıydı (${elapsed} ms)`);
+    assert.ok(m.routes && m.routes.home && m.routes.about, 'iki rota da yakalanmalı');
+
+    const homePage = m.routes.home.pages[390];
+    assert.equal(homePage.brokenImages.length, 1, JSON.stringify(homePage.brokenImages));
+    assert.ok(homePage.consoleErrors.some((e) => e.includes('boom-runtime-error')), JSON.stringify(homePage.consoleErrors));
+    assert.ok(homePage.networkErrors.some((e) => e.status === 404 && e.url.includes('/missing.png')), JSON.stringify(homePage.networkErrors));
+
+    const rules = (homePage.a11yViolations || []).map((v) => v.rule);
+    for (const r of ['html-lang', 'main-landmark', 'img-alt', 'button-name', 'color-contrast']) {
+      assert.ok(rules.includes(r), `a11y kuralı eksik: ${r} -> ${JSON.stringify(rules)}`);
+    }
+    assert.equal(m.routes.about.pages[390].a11yViolations.filter((v) => v.severity === 'critical').length, 0);
+
+    assert.ok(m.routes.home.reducedMotion.hiddenElements.length >= 1, JSON.stringify(m.routes.home.reducedMotion));
+    assert.equal(m.routes.home.reducedMotion.ok, false);
+    assert.equal(m.routes.about.reducedMotion.ok, true);
+
+    const heroShots = m.routes.home.shots.filter((s) => s.kind === 'phase');
+    assert.ok(heroShots.every((s) => s.missing === true), JSON.stringify(heroShots));
+
+    assert.equal(m.routes.home.interactions[0].selector, '#toggle');
+    assert.equal(m.routes.home.interactions[0].clicked, true);
+    assert.equal(m.routes.home.interactions[0].stateChanged, true);
+    assert.equal(typeof auditA11yInPage, 'function');
+  } finally {
+    for (const res of openSockets) res.end();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
