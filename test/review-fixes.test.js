@@ -135,6 +135,21 @@ test('4e: CLAUDE.md → AGENTS.md symlink: tek blok, iki araç da sorunsuz, tekr
   assert.equal(readFileSync(path.join(root, 'AGENTS.md'), 'utf8'), '# ortak\n');
 });
 
+test('4f: kod bloğu (``` ve ~~~) içindeki @AGENTS.md yanlış kapsama tetiklemez', async () => {
+  const e = await makeEnv();
+  const root = makeProject();
+  writeFileSync(
+    path.join(root, 'CLAUDE.md'),
+    '# Örnek kullanım\n\n```md\n@AGENTS.md\n```\n\n~~~markdown\n@AGENTS.md\n~~~\n',
+  );
+  const r = await e.install({ scope: 'project', cwd: root, agents: ['claude', 'codex'] });
+  assert.equal(r.ok, true);
+  const ct = r.targets.find((t) => t.tool === 'claude');
+  assert.notEqual(ct.rule.status, 'covered');
+  assert.equal(blocks(path.join(root, 'CLAUDE.md')), 1);
+  assert.equal(blocks(path.join(root, 'AGENTS.md')), 1);
+});
+
 test('5: canlı süreçteki eski kilit devralınmaz; başkasının kilidi bırakılmaz', async () => {
   const d = tmp();
   writeFileSync(path.join(d, LOCK_FILE), JSON.stringify({ pid: process.pid, token: 'x', startedAt: 0 }));

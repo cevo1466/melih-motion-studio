@@ -72,3 +72,42 @@ test('çakışmada çıkış kodu 2', async () => {
   const r = await run(['install', '--agent', 'claude'], { home });
   assert.equal(r.status, 2, r.stdout);
 });
+
+test('--agent antigravity, --agent all, --agent claude,antigravity ve --agent auto çalışır', async () => {
+  // auto: yalnız ~/.claude varsa sadece Claude'a kurar
+  const claudeOnlyHome = tmp('mms-clihome-');
+  mkdirSync(path.join(claudeOnlyHome, '.claude'));
+  const rAuto = await run(['install', '--agent', 'auto', '--json'], { home: claudeOnlyHome });
+  assert.equal(rAuto.status, 0, rAuto.stderr + rAuto.stdout);
+  const autoJson = JSON.parse(rAuto.stdout);
+  assert.deepEqual(autoJson.targets.map((t) => t.tool), ['claude']);
+  assert.ok(!existsSync(path.join(claudeOnlyHome, '.codex')));
+  assert.ok(!existsSync(path.join(claudeOnlyHome, '.gemini')));
+
+  // antigravity + dürüst yetenek raporu + vendor izolasyon çıktısı
+  const agHome = tmp('mms-clihome-');
+  const rAg = await run(['install', '--agent', 'antigravity'], { home: agHome });
+  assert.equal(rAg.status, 0, rAg.stderr + rAg.stdout);
+  assert.ok(rAg.stdout.includes('Vendor kütüphanesi: 21 skill'));
+  assert.ok(rAg.stdout.includes('nativeRoleFiles: false'));
+  assert.ok(existsSync(path.join(agHome, '.gemini', 'GEMINI.md')));
+
+  // all + JSON hooksIsolated ve capabilities alanları
+  const allHome = tmp('mms-clihome-');
+  const rAll = await run(['install', '--agent', 'all', '--json'], { home: allHome });
+  assert.equal(rAll.status, 0, rAll.stderr + rAll.stdout);
+  const allJson = JSON.parse(rAll.stdout);
+  assert.deepEqual(allJson.targets.map((t) => t.tool), ['claude', 'codex', 'antigravity']);
+  for (const t of allJson.targets) {
+    assert.ok('hooksIsolated' in t);
+    assert.ok('capabilities' in t);
+    assert.equal(t.skills.vendored.length, 21);
+  }
+  assert.equal(allJson.targets.find((t) => t.tool === 'antigravity').capabilities.nativeRoleFiles, false);
+
+  // csv: claude,antigravity
+  const csvHome = tmp('mms-clihome-');
+  const rCsv = await run(['install', '--agent', 'claude,antigravity', '--json'], { home: csvHome });
+  assert.equal(rCsv.status, 0, rCsv.stderr + rCsv.stdout);
+  assert.deepEqual(JSON.parse(rCsv.stdout).targets.map((t) => t.tool), ['claude', 'antigravity']);
+});

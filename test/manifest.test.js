@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadManifest, validateManifest, selectSkills, REQUIRED_SKILLS } from '../src/manifest.js';
+import { loadManifest, validateManifest, selectSkills, REQUIRED_SKILLS, TOOLS } from '../src/manifest.js';
 import { parseFrontmatter, validateSkillFrontmatter } from '../src/frontmatter.js';
 
 const SPEC_21 = ['find-skills', 'ui-ux-pro-max', 'design-taste-frontend', 'unslop', 'using-superpowers', 'impeccable',
@@ -24,10 +24,12 @@ test('zorunlu 21 skill, react ile 22', () => {
 });
 
 test('her ref 40 karakterlik SHA ve her varyantın özeti var', () => {
+  assert.deepEqual(TOOLS, ['claude', 'codex', 'antigravity']);
   for (const s of selectSkills(loadManifest(), { withReact: true })) {
     assert.match(s.ref, /^[0-9a-f]{40}$/);
     assert.match(s.variants.claude.contentSha256, /^[0-9a-f]{64}$/);
     assert.match(s.variants.codex.contentSha256, /^[0-9a-f]{64}$/);
+    assert.match(s.variants.antigravity.contentSha256, /^[0-9a-f]{64}$/);
   }
 });
 

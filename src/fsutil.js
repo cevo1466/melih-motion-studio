@@ -105,20 +105,30 @@ function stamp(d = new Date()) {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
-/** Copy a file next to itself as a timestamped backup. Returns the backup path or null. */
-export async function backupFile(p) {
+/**
+ * Copy a file as a timestamped backup. When `backupDir` is given, writes inside `backupDir`
+ * so the source directory (e.g. a client repository root) stays clean. Returns the backup path or null.
+ */
+export async function backupFile(p, { backupDir } = {}) {
   let real;
   try {
     real = await fs.realpath(p);
   } catch {
     return null;
   }
-  let dest = `${path.resolve(p)}.melih-motion-studio.bak-${stamp()}`;
+  const srcAbs = path.resolve(p);
+  const dir = backupDir ? path.resolve(backupDir) : path.dirname(srcAbs);
+  if (backupDir) await fs.mkdir(dir, { recursive: true });
+  const base = path.basename(srcAbs);
+  const s = stamp();
+  let dest = path.join(dir, `${base}.melih-motion-studio.bak-${s}`);
   let i = 1;
-  while (await exists(dest)) dest = `${path.resolve(p)}.melih-motion-studio.bak-${stamp()}-${i++}`;
+  while (await exists(dest)) dest = path.join(dir, `${base}.melih-motion-studio.bak-${s}-${i++}`);
   await fs.copyFile(real, dest);
   const st = await fs.stat(real);
-  await fs.chmod(dest, st.mode & 0o7777);
+  await fs.chmod(dest, st.mode & 0o7777).catch((err) => {
+    if (process.platform !== 'win32') throw err;
+  });
   return dest;
 }
 

@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const TOOLS = ['claude', 'codex'];
+export const TOOLS = ['claude', 'codex', 'antigravity'];
 export const REQUIRED_SKILLS = [
   'find-skills',
   'ui-ux-pro-max',
@@ -32,7 +32,7 @@ export const ROLES = ['design-director', 'motion-director'];
 
 /**
  * @typedef {{path: string, contentSha256: string}} Variant
- * @typedef {{name: string, repo: string, ref: string, license: string, variants: {claude: Variant, codex: Variant}}} SkillSpec
+ * @typedef {{name: string, repo: string, ref: string, license: string, variants: {claude: Variant, codex: Variant, antigravity: Variant}}} SkillSpec
  */
 
 export function loadManifest(p) {
@@ -41,9 +41,17 @@ export function loadManifest(p) {
 }
 
 function normalize(source, skill) {
-  const variants = skill.variants
-    ? skill.variants
-    : { claude: { path: skill.path, contentSha256: skill.contentSha256 }, codex: { path: skill.path, contentSha256: skill.contentSha256 } };
+  let variants;
+  if (skill.variants) {
+    variants = {
+      claude: skill.variants.claude,
+      codex: skill.variants.codex,
+      antigravity: skill.variants.antigravity || skill.variants.codex,
+    };
+  } else {
+    const shared = { path: skill.path, contentSha256: skill.contentSha256 };
+    variants = { claude: shared, codex: shared, antigravity: shared };
+  }
   return { name: skill.name, repo: source.repo, ref: source.ref, license: source.license, variants };
 }
 

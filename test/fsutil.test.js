@@ -89,6 +89,18 @@ test('backupFile kopya üretir', async () => {
   assert.equal(await backupFile(path.join(d, 'yok')), null);
 });
 
+test('backupFile backupDir verildiğinde kaynak dizini temiz bırakır', async () => {
+  const repo = tmp();
+  const backups = path.join(tmp(), 'state-backups');
+  const rule = path.join(repo, 'CLAUDE.md');
+  writeFileSync(rule, '# kurallar\n', { mode: 0o600 });
+  const b = await backupFile(rule, { backupDir: backups });
+  assert.ok(b.startsWith(backups + path.sep));
+  assert.equal(readFileSync(b, 'utf8'), '# kurallar\n');
+  assert.equal(statSync(b).mode & 0o777, 0o600);
+  assert.deepEqual(readdirSync(repo), ['CLAUDE.md']);
+});
+
 test('hashTree göreli POSIX yolları', async () => {
   const d = tmp();
   mkdirSync(path.join(d, 'a'));

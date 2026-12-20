@@ -64,6 +64,27 @@ export function renderCodexAgent(role, ctx) {
   ].join('\n');
 }
 
+export function renderAntigravityRole(role, ctx) {
+  const body = resolvePlaceholders(role.body, ctx);
+  return [
+    `<!-- ${GENERATED_MARK}; elle değiştirirseniz update bu dosyanın üzerine yazmaz. -->`,
+    `# ${role.name}`,
+    '',
+    `> ${role.description}`,
+    '',
+    '## Çalışma Zamanı Sözleşmesi (Antigravity / Gemini CLI)',
+    '',
+    '- Bu platformda rol dosyaları otomatik kaydedilmez (`nativeRoleFiles: false`).',
+    `- Ana ajan bu dosyayı çalışma zamanında okur ve salt-okunur \`invoke_subagent\` çağrısında (\`TypeName: "research"\`, \`Role: "${role.name}"\`) görev prompt'una ekler.`,
+    '- Salt-okunur kuralı: dosya yazma yok, kabuk/komut çalıştırma yok (`Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit` yasak), yeni alt ajan başlatma yok, `melih-motion-studio` akışını tekrar tetikleme yok.',
+    '',
+    body,
+  ].join('\n');
+}
+
 export function renderAgent(tool, role, ctx) {
-  return tool === 'claude' ? renderClaudeAgent(role, ctx) : renderCodexAgent(role, ctx);
+  if (tool === 'claude') return renderClaudeAgent(role, ctx);
+  if (tool === 'codex') return renderCodexAgent(role, ctx);
+  if (tool === 'antigravity') return renderAntigravityRole(role, ctx);
+  throw new Error(`Desteklenmeyen araç: ${tool}`);
 }

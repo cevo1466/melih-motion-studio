@@ -1,19 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BEGIN, END, renderBlock, analyzeRuleFile, insertBlock, removeInserted, replaceBlock, removeBlockRange, detectEol, importsAgentsMd } from '../src/rules.js';
+import * as rulesMod from '../src/rules.js';
+import { BEGIN, END, renderBlock, analyzeRuleFile, insertBlock, removeInserted, replaceBlock, removeBlockRange, detectEol } from '../src/rules.js';
 import { sha256 } from '../src/fsutil.js';
 
 const tpl = readFileSync(new URL('../templates/default-workflow.md', import.meta.url), 'utf8');
 
-test('şablon spec ile uyumlu', () => {
-  const lines = tpl.replace(/\n$/, '').split('\n');
+test('şablon ince tek-orkestratör kuralına uyumlu, önyargısız ve ≤900 karakter', () => {
+  const trimmed = tpl.replace(/\n$/, '');
+  const lines = trimmed.split('\n');
   assert.equal(lines[0], BEGIN);
   assert.equal(lines.at(-1), END);
   assert.equal(tpl.split('{{SKILL_MD_PATH}}').length - 1, 1);
-  for (const s of ['- Mevcut projeyi', '- Tam iki gerçek alt ajanı', '- Her projeye markaya', '- İki sonucu birleştir', '- Salt backend']) {
-    assert.ok(tpl.includes(`\n${s}`), s);
+  assert.ok(trimmed.length <= 900, `şablon 900 karakteri aşıyor: ${trimmed.length}`);
+  for (const banned of ['Supahero', 'unslop', 'hallmark', 'design-taste-frontend', 'impeccable']) {
+    assert.ok(!tpl.includes(banned), `yasak önyargı/skill adı bulundu: ${banned}`);
   }
+  assert.match(tpl, /tek yetkili orkestratör/i);
+  assert.match(tpl, /brainstorming/i);
+  assert.match(tpl, /design-director/);
+  assert.match(tpl, /motion-director/);
+  assert.match(tpl, /görsel olmayan frontend/i);
+  assert.match(tpl, /Backend/i);
+  assert.match(tpl, /öncelikli/i);
+});
+
+test('ölü importsAgentsMd fonksiyonu rules.js dosyasından kaldırıldı', () => {
+  assert.equal('importsAgentsMd' in rulesMod, false);
 });
 
 const block = renderBlock(tpl, '/h/.claude/skills/melih-motion-studio/SKILL.md');
@@ -30,7 +44,7 @@ test('analyzeRuleFile altı durum', () => {
   assert.equal(analyzeRuleFile(text, block, sha256(block)).status, 'current');
   const newer = renderBlock(tpl, '/yeni/SKILL.md');
   assert.equal(analyzeRuleFile(text, newer, sha256(block)).status, 'outdated');
-  const edited = text.replace('Bu kural', 'Benim kuralım');
+  const edited = text.replace('Yalnız ana ajan', 'Benim kuralım');
   assert.equal(analyzeRuleFile(edited, block, sha256(block)).status, 'modified');
   assert.equal(analyzeRuleFile(text, newer, null).status, 'modified');
   assert.equal(analyzeRuleFile(text + '\n' + block, block, null).status, 'duplicate');
@@ -62,9 +76,4 @@ test('replaceBlock ve removeBlockRange', () => {
   const a = analyzeRuleFile(text, block, null);
   assert.equal(replaceBlock(text, a.start, a.end, 'X'), 'a\n\nX\n');
   assert.equal(removeBlockRange(text, a.start, a.end), 'a\n\n');
-});
-
-test('@AGENTS.md import algılanır', () => {
-  assert.ok(importsAgentsMd('# Proje\n@AGENTS.md\n'));
-  assert.ok(!importsAgentsMd('AGENTS.md dosyasına bak'));
 });

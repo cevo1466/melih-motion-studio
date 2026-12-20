@@ -79,8 +79,3 @@ export function removeBlockRange(text, start, end) {
   else if (text.startsWith('\n', e)) e += 1;
   return text.slice(0, start) + text.slice(e);
 }
-
-/** Does a Claude instruction file import AGENTS.md (so Claude already sees that block)? */
-export function importsAgentsMd(text) {
-  return /^\s*@(\.\/)?AGENTS\.md\s*$/m.test(text);
-}
